@@ -1,0 +1,149 @@
+#pragma once
+#include "core.hpp"
+// Test translation unit only. Keep all input synthetic and all windows hidden.
+// Intercept the Windows cursor setter and settings fallback at compile time.
+namespace trail::probe {
+inline std::atomic<int> nset{0},restore{0},frame{0},fallback{0};
+inline std::atomic<bool> armed{false};
+inline std::atomic<uint32_t> activeRGB{0};
+inline std::atomic<LONG> mouseX{480},mouseY{350};
+inline std::atomic<int> hit{0},beamHeight{0},beamChanges{0},beamRestores{0};
+inline std::atomic<bool> textArea{false},rejectShape{false};
+inline std::atomic<int> sized{-1},misses{0},rejectEdge{-1};
+inline std::atomic<uint32_t> edgeColor[5]{};
+inline std::atomic<int> resizes[5]{},edgeRestores[5]{},edgeExtent[5]{};
+constexpr DWORD roles[]={OCR_SIZEWE,OCR_SIZENS,OCR_SIZENWSE,OCR_SIZENESW,OCR_SIZEALL};
+inline LPCWSTR edgeIds[]={IDC_SIZEWE,IDC_SIZENS,IDC_SIZENWSE,IDC_SIZENESW,IDC_SIZEALL};
+inline void require(bool ok,const char* what){if(!ok)throw std::runtime_error(what);}
+inline C getCenter(HCURSOR c,bool verify=false,int* span=nullptr,int* extent=nullptr){
+ ICONINFO info{};require(c&&GetIconInfo(c,&info),"native cursor");
+ BITMAP bm{};GetObjectW(info.hbmColor,sizeof(bm),&bm);
+ C center=0;
+ if(bm.bmWidth>0&&bm.bmHeight>0&&info.xHotspot<(DWORD)bm.bmWidth&&info.yHotspot<(DWORD)bm.bmHeight){
+  BITMAPINFO b={};b.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);b.bmiHeader.biWidth=bm.bmWidth;b.bmiHeader.biHeight=-bm.bmHeight;
+  b.bmiHeader.biPlanes=1;b.bmiHeader.biBitCount=32;b.bmiHeader.biCompression=BI_RGB;
+  vector<C> buffer(bm.bmWidth*bm.bmHeight);auto dc=CreateCompatibleDC(nullptr);
+  GetDIBits(dc,info.hbmColor,0,bm.bmHeight,buffer.data(),&b,DIB_RGB_COLORS);DeleteDC(dc);
+  center=buffer[info.yHotspot*bm.bmWidth+info.xHotspot];
+  if(extent){
+   int distance=0;
+   for(int y=0;y<bm.bmHeight;y++)for(int x=0;x<bm.bmWidth;x++)
+    if((buffer[x+y*bm.bmWidth]>>24)>128)
+     distance=max(distance,max(abs(x-int(info.xHotspot)),abs(y-int(info.yHotspot))));
+   *extent=2*distance+1;
+  }
+  if(span){
+   *span=0;for(int row=0;row<bm.bmHeight;row++)if((buffer[info.xHotspot+row*bm.bmWidth]>>24)>128)++*span;
+  }
+ }
+ if(verify){
+  int n=clamp(GetSystemMetrics(SM_CXCURSOR),32,128);
+  require(!info.fIcon&&info.xHotspot==n/2&&info.yHotspot==n/2&&bm.bmWidth==n&&bm.bmHeight==n&&bm.bmBitsPixel==32,"cursor hotspot or dimensions");
+ }
+ if(info.hbmMask)DeleteObject(info.hbmMask);
+ if(info.hbmColor)DeleteObject(info.hbmColor);
+ return center&0xffffff;
+}
+// Seed the eight original roles with independent private cursors. A
+// running earlier release may already own the real Windows arrow and
+// I-beam. Never infer restoration from what the user has installed.
+constexpr C savedArrow=0x12364a,savedHand=0x714922,savedBeam=0x635490;
+struct PrivateRole{
+ HCURSOR h=nullptr;
+ explicit PrivateRole(C color){
+  constexpr int side=32;
+  BITMAPINFO info{};auto& b=info.bmiHeader;
+  b.biSize=sizeof(b);b.biWidth=side;b.biHeight=-side;b.biPlanes=1;b.biBitCount=32;
+  uint32_t* bytes=nullptr;
+  HBITMAP rgb=CreateDIBSection(nullptr,&info,DIB_RGB_COLORS,reinterpret_cast<void**>(&bytes),nullptr,0);
+  BYTE bits[side*side/8]{};
+  HBITMAP mask=CreateBitmap(side,side,1,1,bits);
+  if(rgb&&bytes&&mask){
+   for(int j=0;j<side*side;j++)bytes[j]=0xff000000|color;
+   ICONINFO icon{FALSE,side/2,side/2,mask,rgb};
+   h=CreateIconIndirect(&icon);
+  }
+  if(rgb)DeleteObject(rgb);if(mask)DeleteObject(mask);
+ }
+ ~PrivateRole(){if(h)DestroyCursor(h);}
+};
+inline HCURSOR privateCursor(HINSTANCE module,LPCWSTR shape){
+ static PrivateRole arrow(savedArrow),hand(savedHand),beam(savedBeam);
+ static PrivateRole original[5]={PrivateRole(0x174861),PrivateRole(0x174862),PrivateRole(0x174863),PrivateRole(0x174864),PrivateRole(0x174865)};
+ if(!module){
+  for(int i=0;i<5;i++)if(shape==edgeIds[i])return original[i].h;
+  if(shape==IDC_ARROW)return arrow.h;
+  if(shape==IDC_HAND)return hand.h;
+  if(shape==IDC_IBEAM)return beam.h;
+ }
+ return LoadCursorW(module,shape);
+}
+inline std::atomic<int> linkRestores{0},wrongRestores{0};
+inline array<C,Count> hoverColors{};
+inline BOOL apply(HCURSOR h,DWORD id){
+ if(!h)return FALSE;
+ for(int i=0;i<5;i++)if(id==roles[i]){
+  if(rejectEdge==i){rejectEdge=-1;DestroyCursor(h);return FALSE;}
+  int extent=0;
+  C c=getCenter(h,false,nullptr,&extent);
+  edgeColor[i]=c;edgeExtent[i]=extent;
+  if(c==C(0x174861+i))edgeRestores[i]++;
+  else if(c==savedArrow||c==savedHand||c==savedBeam||(c>=0x174861&&c<=0x174865))wrongRestores++;
+  else resizes[i]++;
+ }
+ if(id==OCR_IBEAM){
+  if(rejectShape.exchange(false)){DestroyCursor(h);return FALSE;}
+  int span=0;auto c=getCenter(h,false,&span);
+  bool matched=c!=savedArrow&&c!=savedHand&&c!=savedBeam&&(c<0x174861||c>0x174865);
+  if(matched){beamHeight=span;beamChanges++;}
+  else{beamHeight=0;beamRestores++;if(c!=savedBeam)wrongRestores++;}
+ }
+ if(id==OCR_HAND){
+  C c=getCenter(h);
+  if(c==savedHand)linkRestores++;
+  else if(hoverColors[0]&&std::find(hoverColors.begin(),hoverColors.end(),c)==hoverColors.end())wrongRestores++;
+ }
+ if(id==OCR_NORMAL){
+  C c=getCenter(h);activeRGB=c;
+  bool matched=c!=savedArrow&&c!=savedHand&&c!=savedBeam&&(c<0x174861||c>0x174865);
+  if(matched)nset++;else{restore++;if(c!=savedArrow)wrongRestores++;}
+ }
+ DestroyCursor(h);return TRUE;
+}
+inline BOOL system(UINT,UINT,void*,UINT){fallback++;return TRUE;}
+inline POINT (*syntheticMouse)()=nullptr;
+inline void (*overlayFrame)(POINT,HDC,int,int)=nullptr;
+inline BOOL location(POINT* p){*p=POINT{mouseX,mouseY};return TRUE;}
+inline BOOL info(CURSORINFO* ci){
+ int edge=sized;
+ if(misses>0){misses--;ci->flags=0;ci->hCursor=nullptr;ci->ptScreenPos={mouseX,mouseY};return TRUE;}
+ ci->flags=CURSOR_SHOWING;ci->hCursor=privateCursor(nullptr,edge>=0?edgeIds[edge]:textArea?IDC_IBEAM:IDC_ARROW);ci->ptScreenPos=syntheticMouse?syntheticMouse():POINT{mouseX,mouseY};return TRUE;
+}
+inline SHORT key(int k){return hit==k?SHORT(0x8000):0;}
+inline BOOL raw(PCRAWINPUTDEVICE,UINT,UINT){return TRUE;}
+inline BOOL show(HWND,HWND,int,int,int,int,UINT){return TRUE;}
+inline BOOL present(HWND h,HDC,POINT* where,SIZE* s,HDC source,POINT*,COLORREF,BLENDFUNCTION*,DWORD){
+ if(IsWindowVisible(h)||s->cx<4||s->cy<4||s->cx>4096||s->cy>4096)return FALSE;
+ if(overlayFrame)overlayFrame(*where,source,s->cx,s->cy);
+ frame++;return TRUE;
+}
+}
+#define LoadCursorW trail::probe::privateCursor
+#define SetSystemCursor trail::probe::apply
+#define SystemParametersInfoW trail::probe::system
+#define RegisterRawInputDevices trail::probe::raw
+#define GetCursorInfo trail::probe::info
+#define GetCursorPos trail::probe::location
+#define GetAsyncKeyState trail::probe::key
+#define SetWindowPos trail::probe::show
+#define UpdateLayeredWindow trail::probe::present
+#include "desktop.hpp"
+#undef UpdateLayeredWindow
+#undef SetWindowPos
+#undef GetAsyncKeyState
+#undef GetCursorInfo
+#undef GetCursorPos
+#undef RegisterRawInputDevices
+#undef SystemParametersInfoW
+#undef SetSystemCursor
+#undef LoadCursorW

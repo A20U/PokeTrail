@@ -1,0 +1,194 @@
+# PokéTrail 2.0 · 宝可梦 3D 桌面指针
+
+[GitHub 仓库](https://github.com/KAHAX/PokeTrail) · [Windows 使用说明](docs/windows.txt) · [Mac 使用说明](docs/macos.txt)
+
+六只伙伴在桌面上跟着鼠标跑、飞或跳。Windows 和 macOS 共用骨骼、材质、动作与跟随算法。网页的 3D 体验使用同一套引擎。
+
+网站页脚的「源码」和 GitHub 的 **Code → Download ZIP** 提供桌面端源码，包含 Windows、macOS、模型、缩略图、构建脚本和说明。要开发网页，请用 Git 克隆完整仓库。此项目是非官方同人作品，请仅在获得相关素材使用许可的范围内使用。
+
+## 快速构建桌面端
+
+从解压或克隆后的项目根目录执行。已包含导出的模型，编译桌面端无需 Blender 或 Node.js。
+
+**Windows x64** 需要 Visual Studio 2022 的「使用 C++ 的桌面开发」工作负载和 Windows SDK。使用 PowerShell 构建并启动。
+
+~~~powershell
+.\engine\build.cmd
+.\release\PokeTrail.exe
+~~~
+
+**macOS 13+** 需要 Xcode 命令行工具和 Python 3。脚本构建 Apple 芯片和 Intel 通用应用，进行本地临时签名和校验。
+
+~~~sh
+sh mac/build-mac.sh
+open release/PokeTrail.app
+~~~
+
+也可在 Windows 上用 Python 3、Zig 0.14.1 和 apple-codesign 0.29.0 交叉构建 Mac 版。将 zig 和 rcodesign 加入 PATH 后运行 `.\mac\build-cross.ps1`。产物为 `release/PokeTrail.app`。
+
+## 第一次使用
+
+- **Windows 10 / 11 x64**　解压后把文件夹放在固定位置，从托盘退出旧版，双击 PokeTrail-2.0.exe。选择伙伴，关掉「保留系统指针」，点击「启用桌面指针」，打开「登录时自动启用」。点减号收进托盘，关闭按钮会退出。详见 [Windows 说明](docs/windows.txt)。
+- **macOS 13+ 测试版**　在访达里解压，将整个 PokeTrail.app 放进「应用程序」。选择并启用伙伴，勾选「登录时自动启用」。若未注册成功，在「系统设置 › 通用 › 登录项与扩展」中添加一次。关闭设置窗口后从菜单栏爪印管理。详见 [Mac 说明](docs/macos.txt)。
+- **登录与退出**　设置一次后，进入当前账户时会在后台显示伙伴。3D 动画需要应用运行，系统的登录画面、锁屏和安全桌面沿用原指针。先关闭登录选项，再退出应用，便能恢复原来的使用方式。手动添加的登录项也需手动移除。
+- **发行状态**　Windows 未用商业发布者证书签名。Mac 安装包仅做了本地临时签名，未使用 Apple Developer ID，未经公证，也没有在 Mac 真机上验证。系统可能阻止打开。请核实来源并参阅 [Apple 安全说明](https://support.apple.com/zh-cn/102445)。部分 Mac 系统保留原箭头，伙伴仍可跟随。
+- **预览**　Windows 窗口和网页可按 1 到 6 选择角色。按住左键慢慢移动，滚动滚轮，或在彩色区域绕着伙伴同向画两圈。Windows 面板的「转晕彩蛋」可放大演示。Windows 可用 Ctrl + Alt + F10 暂停或启用，若冲突，以面板底部显示为准。
+
+## 网页与发布
+
+以下操作仅适用于完整仓库。使用 Node.js 22.2+、npm 和 Python 3.10+。Windows 使用 `python`，macOS 和 Linux 使用 `python3`。脚本仅使用标准库。依赖清单及锁文件位于仓库根目录。
+
+~~~sh
+git clone https://github.com/KAHAX/PokeTrail.git
+cd PokeTrail
+npm ci
+npm run dev
+~~~
+
+打开 [本机预览](http://127.0.0.1:8765/)。本地服务只监听回环地址。修改网页后按 Ctrl+C 停止并重新运行，或使用 `npm run dev -- --port 8766` 另选端口。
+
+~~~sh
+npm run build
+npm test
+~~~
+
+- `site/dist/` 保存可编辑的 HTML、CSS、JavaScript、WebAssembly、六个模型、字体、图片、字体许可和已发布的两个应用安装包。
+- `web/` 保存引擎入口、资源生成和检查脚本。`npm run build` 从网页目录复制公开资源，按桌面端文件清单生成源码 ZIP，校验应用包及链接，并在根目录 `dist/` 输出静态站点。该目录会在每次构建时重建，请只在源目录编辑。
+- `npm test` 重新构建网站，检查六只伙伴的显示和交互，包含 36 组绕圈测试。浏览器需支持 WebAssembly 和 DecompressionStream。
+- Cloudflare Pages 连接此 GitHub 仓库，生产分支选 `main`，根目录保持仓库根目录，构建命令为 `npm run build`，输出目录为 `dist`。每次向生产分支推送时重新构建，网站不依赖运行时密钥。
+- **更新应用包** 时请先重建对应平台的应用并完成下方的打包步骤，再将新版安装包、校验值、说明和代码一并提交。Pages 不会运行桌面编译器，也不会替换证书或完成公证。
+
+### 一键生成可离线打开的页面
+
+~~~powershell
+npm run build
+python web/offline.py dist out
+~~~
+
+将输出的 HTML 和三个 ZIP 放在同一目录，或直接解压整站包打开 index.html。页面已内嵌引擎、字体与模型。外部支持文档需要联网。
+
+### 重建资源与完整安装包
+
+1. Windows 程序使用 Visual Studio 2022 C++ 与 Windows SDK，运行 engine/build.cmd。engine/pack.cmd 会把 .pet 转成包含骨骼、动画和纹理的 .ptm 并更新校验表。源码已附 .ptm，仅在重做模型时运行。
+2. Windows 上用 Zig 0.14.1、Node.js 22.2 或更新版本运行 web/build.ps1。脚本编译 wasm32-wasi reactor，生成缩略图，测试六只伙伴的跟随动作、滚轮、抓握、显示边界及转晕动作。可用 -Zig 指定 zig.exe 的完整路径。
+3. 在 Mac 上安装 Xcode 命令行工具和 Python 3，使用 sh mac/build-mac.sh 构建通用 App。脚本调用当前系统的 AppKit、CoreGraphics 和 ServiceManagement SDK。正式发行还需要自己的 Developer ID、签名及公证。
+4. 在 Windows 上交叉编译 Mac 版本，可用 mac/build-cross.ps1。依赖 Zig 0.14.1、Python 3 和 apple-codesign 0.29.0。可用 -Zig 和 -Signer 指定绝对路径。mac/imports.py 只为交叉链接生成所用公共系统接口的符号表。mac/validate.py 对交叉构建进行两架构、系统版本、签名页、资源和模型检查。此验证不涵盖真机启动、系统授权、实际登录及后台光标效果。
+5. 当 release 中同时存在 PokeTrail.exe 和 PokeTrail.app 时，运行下列命令。若更新版本、系统要求或文件大小，请一并修改 site/dist/index.html 和 docs 中的信息。
+
+~~~powershell
+python source/distribute.py site/dist
+npm run build
+python web/offline.py dist out
+~~~
+
+### Mac 真机验收清单
+
+- 分别在 Apple 芯片和 Intel 上检查系统安全提示、首次启动、菜单栏图标、切换伙伴和滑块数值保存。
+- 在访达和浏览器测试跨窗口移动、单击、双击、拖动、连续滚动、文本选择与窗口边缘。程序只监听鼠标和滚轮事件。若系统不支持隐藏光标，请确认可以保留原生指针并让伙伴继续跟随。
+- 使用内置登录开关，核对「登录时打开」只有一个条目。注销再登录，检查后台启动、选中伙伴和偏好恢复。测试休眠唤醒、多显示器、暂停与退出。最后取消注册并确认下次不会自动加载。
+- [Apple 登录项帮助](https://support.apple.com/zh-sg/guide/mac-help/mh15189/mac) · [Microsoft 启动应用帮助](https://support.microsoft.com/zh-cn/windows/experience/startup-boot/configure-startup-applications-in-windows)
+
+## 动作说明
+
+| 键位 | 伙伴 | 移动与点击 | 滚轮 |
+| --- | --- | --- | --- |
+| 1 | 皮卡丘 | 小步追赶，冲刺时压低身体，单击扑向圆点 | 收腿、折耳，闪电尾巴贴向头顶，团成球翻滚 |
+| 2 | 杰尼龟 | 摆臂跑，单击探爪，双击起跳 | 身体开始转动时，头、四肢和尾巴同时缩进壳里 |
+| 3 | 妙蛙种子 | 四足追赶，转身时后脚绕前脚挪动，双击伸出藤鞭 | 压低身体，连续原地旋转 |
+| 4 | 小火龙 | 加速向前冲，尾焰在身后摆动 | 收起四肢，尾焰绕向头顶，蜷起翻滚 |
+| 5 | 梦幻 | 悬浮飞行，单击踢一脚，双击时另一条腿再补一脚 | 膝盖靠拢，长尾绕过头顶翻滚 |
+| 6 | 鲤鱼王 | 侧躺在地上拍打尾鳍，拖动、点击、休息都延续这个姿势 | 沿身体长轴翻身，再回到侧躺拍打 |
+
+- **追赶** 从走到跑再到冲刺，跟随实际速度连续调整步频和肢体摆幅。鼠标向上移能看到伙伴背面，向下移能看到正面。停下时先收步，留在来时的一侧约 0.7 秒，再转身挪开。右侧空间不足时会选左边。随时重新移动，都能从当前姿势接着追。
+- **按住左键** 按住后拖动，伙伴维持抓取姿势，朝着圆点逐渐转身。往上拉时能看见背面，往下拉时能看见正面。松手会自然收势。小火龙双手合拢，抓住圆点。妙蛙种子的两条藤鞭从背上种子两侧伸出，向前合拢。转身时，藤鞭跟身体一起转，远侧的藤鞭会自然被遮住。双击也会短暂伸出藤鞭。皮卡丘的红脸颊会闪出细细的亮黄色闪电。放电方向固定在头部骨骼上，跟着头部转动。闪烁时，亮度和长度轻微起伏，中间两处尖角小幅变化。转到背面时闪电会被头部遮住。鲤鱼王仍会侧躺拍尾。
+- **收步与回位** 走跑中的皮卡丘、杰尼龟、妙蛙种子和小火龙会先交替收脚，再把重心移到支撑脚上，绕到侧面。动作幅度取决于之前的步速和转向角度。梦幻悬停后飘到旁边，鲤鱼王侧身挪动。
+- **转晕彩蛋** 在彩色预览区中央或桌面空白处，松开鼠标按键，顺时针或逆时针连续画两圈。试试用 1 到 1.5 秒画完，圈的直径约一到三只伙伴大小。手画的椭圆和偏心圈也可以。伙伴会追着圆点原地转身、失去平衡、闭眼倒地约一秒，然后撑地、起身。皮卡丘和小火龙侧倒，杰尼龟先把卷尾收向壳旁，再仰倒在壳上，头侧靠地面，前爪收向腹部，后脚轻蹬两下，妙蛙种子屈腿侧翻，梦幻从半空落下。鲤鱼王会侧躺停拍，再继续扑腾。连续绕圈不会马上打断倒地。点击、滚轮或把鼠标快速移远会提前结束。起身后稍等一下就能再次触发。
+- **待机** 皮卡丘、妙蛙种子和梦幻会先后动两只耳朵。杰尼龟会抬爪、歪头，小火龙会甩尾，鲤鱼王会摆动触须和鱼鳍。保留眨眼、张望和打盹，开启自动打盹后，静止约 10.5 秒开始休息。
+- **滚动** 轻拨一次转一圈。继续拨动会接着转，反向滚动时平滑减速、换向，松开后转完收尾，再展开身体。滚动期间会推迟还没开始的回位。
+- **文字** 点击位置一直在圆点中心。进入标准 Windows 文本区域，圆点会收腰、拉长、展开上下两端，变成同色 I 形光标。移出时缩回，途中折返会从当前形状接着变。经过文字时伙伴保持原来的大小、位置和步态。短暂划过文字不改变透明度。停留后才逐渐淡化，按下选择时再淡一些。链接有单独的圆点样式。
+- **边缘与移动** 系统显示标准双向缩放光标时，圆点会向左右、上下或两种对角线伸展成圆头箭头。遇到四向移动光标时会伸出四个箭头。圆点、文本光标和五种箭头的填充色始终与当前伙伴一致，白色只用来勾边。点击位置始终居中。任务栏、窗口边框和网页需要实际提供对应的 Windows 光标。若应用给出自绘光标，或系统未开放调整大小，程序保留原来的操作方式。
+- **其他操作** 右键、中键和快速左右晃动各有反应。关闭互动特效可隐藏点击装饰、脸颊闪电和转晕时的小星星。抓握、藤鞭、光标变形与倒地动作继续保留。
+
+## Windows 桌面模式与偏好
+
+- **伙伴大小** 调节角色尺寸，**跟随速度** 调节它追得有多紧。两者都不会改变系统鼠标速度。白色描边、互动特效、自动打盹可单独关闭，右上角的月亮或太阳控制面板深浅色。
+- 勾选 **保留系统指针**，伙伴仍会跟随，光标保持 Windows 原样。想看彩色圆点、I 形和方向箭头，请取消勾选。在绘制专用指针的应用、独占全屏、游戏、隐藏鼠标的场景及 UAC 安全桌面上，部分效果可能不可见。
+- 偏好保存在本机 %LOCALAPPDATA%\PokeTrail\settings.ini。手动打开时先进入预览。勾选「登录时自动启用」后，程序会在当前用户的启动文件夹中创建 PokeTrail.lnk，登录时使用 --login 在后台启用。取消勾选即可移除本程序创建的快捷方式。使用应用无需联网、管理员权限或单独的模型文件夹。
+- 桌面跟随使用透明、可穿透的窗口。选择彩色圆点后，程序临时替换 Windows 的箭头、手形、文本、四个方向的调整大小和四向移动光标。一个同名后台进程保存原样，主程序异常关闭时会尝试恢复。正常暂停和退出时它会一起结束。系统拒绝更换光标时会尝试保留系统指针。
+- 如果系统异常中断后未恢复，可在 Windows 鼠标属性的“指针”选项卡重新应用原方案。
+
+## 源码与重建
+
+源码包包含六个由原模型导出的 PETRIG04 资源文件。重建应用时不需要原始 .blend。资源取自指定的第一世代目录，使用 pm0025_00、pm0007_00、pm0001_00、pm0004_00、pm0151_00、pm0129_00，未改写原件。交互参考 [CatCursor](https://www.catcursor.space/)。本项目是基于所提供素材制作的非官方个人作品。
+
+使用 Visual Studio 2022 的桌面 C++ 工作负载与 Windows SDK。进入源码目录后，在 PowerShell 运行
+
+~~~powershell
+Set-Location -LiteralPath .\engine
+.\build.cmd
+~~~
+
+程序生成在相邻的 release 目录。可执行文件名为 PokeTrail.exe。若要重新导出资源，从源码包根目录运行 Blender 4.5 LTS，模型输入目录应指向包含这六个 .blend 文件的第一世代子目录。
+
+~~~powershell
+blender -b --factory-startup --disable-autoexec --python-exit-code 7 -P .\source\export.py -- "D:\Models\Pokemon Blender 3D Models and Animations Gen 1" assets
+~~~
+
+### 共享引擎和 Windows 验证
+
+- source/export.py 读取 .blend 的三角网格、UV、蒙皮权重、骨架、动作和材质。导出时移除循环末尾的重复帧和每帧向前的位移，保留脚步与身体起伏。
+- engine/rig.hpp 在关节局部空间插值，再计算层级姿态和蒙皮矩阵。engine/render.hpp 计算三维顶点、光照、纹理、深度、轮廓及抗锯齿。藤鞭使用原网格。两条曲线和末端都绑定到种子的第 27 号骨骼，按住时沿模型局部曲线延展。渲染前投影两个末端的中点，以此定位整只伙伴。鼠标位置、视角和屏幕边界都不会拉扯藤鞭。皮卡丘的闪电在头部骨骼的局部空间中定义出射方向，起点取自脸颊纹理的红色区域。渲染时检查表面法线和深度。
+- engine/pursuit.hpp 与 spring.hpp 负责跟随、惯性和停步换边。engine/motion.hpp 根据实际位移和转向速度调整步态，用投影后的爪子或嘴部位置计算拖动抓取点。engine/draw.hpp 处理屏幕边界和点击特效。
+- engine/footwork.hpp 规划制动与回位时的左右足落点，rig.hpp 根据关节位置调整腿部姿态。engine/life.hpp 控制单侧耳朵、尾巴和脚尖的错时动作。engine/dizzy.hpp 用最近 1.22 秒内的指针轨迹估计圆心，结合方向、角度、椭圆形状及穿心情况判断。倒地时围绕水平斜轴旋转，利用蒙皮后的支撑点确定贴地高度与接触影。历史样本只保存在内存中，最多 128 个，不写入配置。engine/studio.hpp 的演示将模拟轨迹传入同一个运动引擎。
+- engine/forms.hpp 为各模型设置蜷身、踢腿、抓握、倒地和起身姿态，wheel.hpp 连续积分滚动角度、速度和收拢程度，scroll.hpp 负责把姿势叠加到当前骨架。鲤鱼王始终使用模型里的地面拍打循环。
+- engine/ink.hpp 让面板预览和系统光标共用同一条轮廓曲线。pointer.hpp 与 desktop.hpp 管理临时指针、恢复进程、原始鼠标输入、DPI 和透明窗口。upgrade.hpp 只在用户明确切换时验证旧版窗口类、进程和同目录路径并请求正常关闭。
+- engine/test.cpp 的测试版隔离了系统光标写入、输入注册和透明窗口显示。测试使用隐藏窗口、私有光标句柄和模拟输入。不会触发真实鼠标点击，也不会把测试圆点安装到 Windows。
+
+在 engine 目录运行以下命令。媒体编码需要 Python 及 FFmpeg。找不到 FFmpeg 时可安装 imageio-ffmpeg。
+
+~~~powershell
+.\build.cmd test
+foreach ($test in 'shell','sides','sparks','latch','boundary','held','resize','floor','pins','flicker','demo','winding','hand','panel','compare','other','overlay','hold','steps','seam','quiet','orbit','play','interrupt','stop','motor','mixed','race','phase','kicks','hero','ink','qa','tracking','cadence','handoff','circle','first','precision','strokes','vertical','edges','trial','bearings','daily','realtime') {
+    ..\bin\test.exe $test
+    if ($LASTEXITCODE) { throw $test }
+}
+..\bin\test.exe flow 4
+..\bin\test.exe studio 1.5
+..\bin\test.exe audit
+..\bin\test.exe audit film
+..\bin\test.exe tumble audit
+..\bin\test.exe feature audit
+..\bin\test.exe featuregif audit
+..\bin\test.exe focus audit
+.\check_login.cmd
+..\source\switch_check.cmd
+..\source\startup_check.cmd (Resolve-Path -LiteralPath ..\release\PokeTrail.exe).Path
+python encode.py ..\checks\PokeTrail-2.0.mp4 feature
+python encode.py ..\checks\PokeTrail-2.0.gif focus
+python encode.py ..\checks\PokeTrail-tumble.gif tumble
+python encode.py ..\checks\PokeTrail.gif
+python encode.py ..\checks\PokeTrail.mp4
+~~~
+
+| 测试 | 观察内容 |
+| --- | --- |
+| shell、sides、sparks | 测量杰尼龟头、壳和尾巴与地面的距离，检查转身时两条藤鞭和骨骼的相对位置，检查闪电的两个尖角，记录闪烁和停顿时长 |
+| focus audit | 循环预览的接缝、形态、颜色、画面边界和动作覆盖 |
+| latch、boundary、held | 检查双手、藤鞭末端与圆点的接触距离，闪电与脸颊的对应、背面遮挡、屏幕边缘与角落 |
+| resize、pins、flicker | 面板拖动、八种系统光标切换与还原、短暂丢失光标的连续性、六色与六类变形的热点 |
+| floor、feature audit、featuregif audit | 倒地时的支撑面和稳定性，视频及动图的标记、裁切、抓握与倒地时长 |
+| hold、quiet、steps | 按住时八向跟随及姿势一致性、耳尾小动作、脚掌交替支撑、杰尼龟缩壳时的转角 |
+| demo、panel、compare | 播放按钮和重播、预览区边缘、恢复控制、深浅背景下两个旋转方向的倒地姿势 |
+| winding、hand、other | 同向手画圈、变速、偏心、手腕漂移、单圈、反向、慢圈和非绕圈操作 |
+| overlay、tumble audit | 隔离的桌面线程输出中星星的实际可见时间，放大动图的热点、轮廓与接缝 |
+| orbit、play、interrupt | 快慢圈区分，顺逆时针、偏心起步、不同半径、晕倒后的恢复，以及动作中途被打断 |
+| stop、race、kicks | 暂停期间漂移、换边时前后脚的屏幕位移、步频曲线和两脚分开的踢腿幅度 |
+| motor、mixed、phase、handoff | 单格、连续、反向、混合操作和不同起始姿势下的关节与顶点连续性 |
+| ink、qa | 六色原生光标的中心热点和颜色、变形、切换与恢复，包括模拟系统拒绝的情况 |
+| tracking、cadence、vertical、edges | 多种刷新率、鼠标采样频率、追赶方向、折返、微调和屏幕边缘 |
+| flow、circle、first、precision、strokes | 蒙皮后的顶点连续性、小范围变向、从曲线切到直线等跟随轨迹 |
+| daily、realtime | 隐藏窗口内使用实际时钟测量桌面渲染线程，结果不含桌面合成和显示器扫描 |
+| studio、hero、bearings、trial、audit、seam | 设置面板、角色展示范围、方向、跟随与演示画面的圆点颜色、轮廓裁切、循环接缝和拖动接触点 |
+| switch_check、startup_check | 仅通过自建测试进程检查版本切换，在独立桌面中检查程序启动、响应和退出 |
+
+Windows 活动时桌面渲染目标取决于显示器刷新率，最高 240 帧每秒。静止和休眠时会降低刷新频率。

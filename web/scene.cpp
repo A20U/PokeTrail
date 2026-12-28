@@ -1,0 +1,49 @@
+#include "../portable/hero.hpp"
+using namespace trail;
+namespace {
+vector<BYTE> bytes;
+LiveScene scene;
+Paint* drawing=&scene.canvas;
+vector<unsigned> rgba;
+Showcase hero;
+}
+#define ENTRY(name) extern "C" __attribute__((export_name(#name)))
+ENTRY(reserve) BYTE* reserve(int i,unsigned count){
+ if(!valid(i)||count!=assetChecks[i][0])return nullptr;
+ bytes.resize(count);return bytes.data();
+}
+ENTRY(install) int install(int i){return readModel(i,bytes.data(),unsigned(bytes.size()));}
+ENTRY(selectPet) int selectPet(int i,float x,float y,int size){
+ if(!valid(i)||!model(i).nb)return 0;
+ scene.reset(i,x,y,float(size));return 1;
+}
+ENTRY(sendEvent) void sendEvent(int e,float a,float x,float y){scene.input(e,a,x,y);}
+ENTRY(followPet) void followPet(float x,float y,float dt,float width,float height,int flags,int pin,float size,float power,float scale){
+ drawing=&scene.canvas;
+ scene.frame({x,y},dt,rect(0,0,width,height),flags,pin,size,power,scale);
+}
+ENTRY(showcase) void showcase(int i,float size,float dt,float x,float y,int state){
+ drawing=&hero.canvas;
+ hero.show(i,clamp(size,48.f,720.f),dt,x,y,state);
+}
+ENTRY(commandCount) int commandCount(){return int(drawing->ops.size());}
+ENTRY(commands) const Op* commands(){return drawing->ops.data();}
+ENTRY(points) const V* points(){return drawing->vertices.data();}
+ENTRY(imageWidth) int imageWidth(){return drawing->w;}
+ENTRY(imageHeight) int imageHeight(){return drawing->h;}
+ENTRY(sprite) const unsigned* sprite(){
+ size_t n=size_t(drawing->w)*drawing->h;rgba.resize(n);
+ for(size_t i=0;i<n;i++){
+  unsigned c=drawing->image[i],a=c>>24;
+  if(a==255)rgba[i]=0xff000000|((c&255)<<16)|(c&0xff00)|((c>>16)&255);
+  else if(!a)rgba[i]=0;
+  else{
+   auto straight=[&](int k){return min(255u,(((c>>k)&255)*255+a/2)/a);};
+   rgba[i]=(a<<24)|(straight(0)<<16)|(straight(8)<<8)|straight(16);
+  }
+ }
+ return rgba.data();
+}
+ENTRY(status) int status(){const auto& p=scene.pet;
+ return p.id|(p.down?8:0)|(p.wheel.active()?16:0)|(p.dizzy.active()?32:0)|(p.nap>1?64:0)|(p.idle>2?128:0);
+}

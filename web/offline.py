@@ -1,0 +1,63 @@
+"""Generate a self-contained local viewer plus unchanged sibling downloads."""
+import base64, json, re, sys, zipfile, hashlib
+from pathlib import Path
+def inline_site(src):
+    def read(p):
+        return (src/p).read_text(encoding='utf-8')
+    def encoded(p):
+        return base64.b64encode((src/p).read_bytes()).decode('ascii')
+    def uri(p):
+        kind={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg',
+              '.webp':'image/webp','.svg':'image/svg+xml','.woff2':'font/woff2',
+              '.ico':'image/x-icon','.txt':'text/plain'}[Path(p).suffix.lower()]
+        return 'data:'+kind+';base64,'+encoded(p)
+    html=read('index.html')
+    css=read('style.css')
+    for name in ['display','round']:
+        p='fonts/'+name+'.woff2'
+        css=css.replace('"'+p+'"','"'+uri(p)+'"')
+    html=re.sub(r'<link rel="preload"[^\n]+\n','',html)
+    html=html.replace('<link rel="stylesheet" href="style.css">','<style>\n'+css+'\n</style>')
+    html=re.sub(r'<script defer src="[^"]+"></script>\n','',html)
+    html=re.sub(r'((?:src|href)=")(art/[\w.-]+)"',lambda m:m.group(1)+uri(m.group(2))+'"',html)
+    html=html.replace('href="download/SHA256SUMS.txt" download','href="'+uri('download/SHA256SUMS.txt')+'" download="SHA256SUMS.txt"')
+    html=html.replace('href="download/PokeTrail-','href="./PokeTrail-')
+    files={name:encoded(name) for name in ['lib/trail.wasm']+['models/%d.ptm'%i for i in range(6)]}
+    art=['']+[uri('art/pose%d.png'%i) for i in range(1,6)]
+    lib=read('lib/runtime.js')
+    worker=lib+'\n;\n'+read('lib/hero.js')
+    js='\n;\n'.join([
+        'window.PT_FILES='+json.dumps(files),
+        'window.PT_ART='+json.dumps(art),
+        'window.PT_ART[0]=document.querySelector(".poster").src',
+        'try{window.PT_WORKER=URL.createObjectURL(new Blob(['+json.dumps(worker)+'],{type:"text/javascript"}))}catch{}',
+        lib,read('site.js')])
+    assert '</script' not in js.lower()
+    html=html.replace('</body>','<script>\n'+js+'\n</script>\n</body>')
+    fonts='\n\n'.join(read(p.relative_to(src)).replace('--','- -') for p in sorted((src/'fonts').glob('*LICENSE.txt')))
+    html=html.replace('</head>','<!--\n'+fonts+'\n-->\n</head>')
+    assert all(p.startswith(('#','data:','./PokeTrail-','https:')) for p in re.findall('(?:href|src)="([^"]+)"',html.split('<script>')[0]))
+    assert 'window.PT_ART?' in js and html.count('href="./PokeTrail-')==5
+    return html.encode('utf8')
+def main():
+    src,out=map(lambda f:Path(f).resolve(),sys.argv[1:3])
+    out.mkdir(exist_ok=True,parents=True)
+    page=inline_site(src)
+    base='PokeTrail-2.0-'
+    (out/(base+'网页.html')).write_bytes(page)
+    with zipfile.ZipFile(out/(base+'整站.zip'),'w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+        z.writestr('index.html',page)
+        for platform in ('Windows','macOS','Source'):
+            name=base+platform+'.zip'
+            content=(src/'download'/name).read_bytes()
+            assert hashlib.sha256(content).hexdigest()+'  '+name in (src/'download/SHA256SUMS.txt').read_text()
+            (out/name).write_bytes(content)
+            z.writestr(name,content,compress_type=zipfile.ZIP_STORED)
+        for f in sorted((src/'fonts').glob('*LICENSE.txt')):z.write(f,'licenses/'+f.name)
+        z.write(src/'download/SHA256SUMS.txt','SHA256SUMS.txt')
+    with zipfile.ZipFile(out/(base+'整站.zip')) as z:
+        assert z.testzip() is None
+        for name in z.namelist():
+            if name.endswith('.zip'):assert z.read(name)==(out/name).read_bytes()
+        print('Offline OK',len(page),'bytes',', '.join(z.namelist()))
+if __name__=='__main__':main()

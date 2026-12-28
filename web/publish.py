@@ -1,0 +1,118 @@
+"""Build a static Pages directory and a desktop-only source download."""
+import argparse
+from functools import partial
+from hashlib import sha256
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import re
+import shutil
+import stat
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+SITE = ROOT / 'site' / 'dist'
+DIST = ROOT / 'dist'
+SOURCE = 'PokeTrail-2.0-Source.zip'
+BINARIES = ('PokeTrail-2.0-Windows.zip', 'PokeTrail-2.0-macOS.zip')
+# Include the six resources and the macOS thumbnails, never the entire checkout.
+DESKTOP = (
+    'README.md', 'assets/*.pet', 'checks/posters/mini[0-5].png', 'docs/*.txt',
+    'engine/*.cmd', 'engine/*.cpp', 'engine/*.hpp', 'engine/*.rc', 'engine/*.ico',
+    'engine/*.manifest', 'engine/*.py', 'mac/*.h', 'mac/*.mm', 'mac/*.sh',
+    'mac/*.ps1', 'mac/*.py', 'portable/*.hpp', 'portable/models/*.ptm',
+    'source/*.py', 'source/*.cmd', 'source/*.cpp',
+)
+PUBLIC = (
+    'index.html', 'style.css', 'site.js', 'art/*.png', 'art/*.svg', 'art/*.ico',
+    'lib/*.js', 'lib/*.wasm', 'models/*.ptm', 'fonts/*.woff2', 'fonts/*-LICENSE.txt',
+    *('download/' + name for name in BINARIES),
+)
+
+
+def collect(root, patterns):
+    for pattern in patterns:
+        matches = sorted(root.glob(pattern))
+        if not matches:
+            raise FileNotFoundError(pattern)
+        for path in matches:
+            rel = path.relative_to(root)
+            if (not path.is_file() or path.resolve() != path or
+                    any(part.startswith('.') for part in rel.parts)):
+                raise ValueError(f'Unexpected file: {rel}')
+            yield rel
+
+
+def digest(path):
+    return sha256(path.read_bytes()).hexdigest()
+
+
+def make_source(output):
+    files = sorted(collect(ROOT, DESKTOP))
+    with zipfile.ZipFile(output, 'w') as archive:
+        for rel in files:
+            info = zipfile.ZipInfo('PokeTrail/' + rel.as_posix(), (2026, 12, 28, 0, 0, 0))
+            info.create_system = 3
+            mode = 0o755 if rel.suffix == '.sh' else 0o644
+            info.external_attr = (stat.S_IFREG | mode) << 16
+            data = (ROOT / rel).read_bytes()
+            if rel.suffix in {'.cmd', '.sh'}:
+                data = data.replace(b'\r\n', b'\n')
+                if rel.suffix == '.cmd':
+                    data = data.replace(b'\n', b'\r\n')
+            archive.writestr(info, data, zipfile.ZIP_DEFLATED, compresslevel=6)
+    print(f'Desktop sources: {len(files)} files, {output.stat().st_size:,} bytes')
+
+
+def build():
+    if DIST.resolve() != DIST or DIST.parent != ROOT:
+        raise ValueError('Refusing to replace a linked directory')
+    if DIST.exists():
+        if not (DIST / 'download' / SOURCE).is_file() and any(DIST.iterdir()):
+            raise ValueError('dist/ contains unrecognized files. Move it before building.')
+        shutil.rmtree(DIST)
+    downloads = DIST / 'download'
+    downloads.mkdir(parents=True)
+    make_source(downloads / SOURCE)
+    for rel in collect(SITE, PUBLIC):
+        (DIST / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(SITE / rel, DIST / rel)
+    expected = (SITE / 'download/SHA256SUMS.txt').read_text(encoding='ascii').splitlines()
+    checks = []
+    for name in (*BINARIES, SOURCE):
+        path = downloads / name
+        line = f'{digest(path)}  {name}'
+        if name != SOURCE and line not in expected:
+            raise ValueError(f'Wrong SHA-256: {name}')
+        with zipfile.ZipFile(path) as archive:
+            if archive.testzip() is not None:
+                raise ValueError(f'Invalid ZIP: {name}')
+        checks.append(line)
+    (downloads / 'SHA256SUMS.txt').write_bytes(('\n'.join(checks) + '\n').encode('ascii'))
+    html = (DIST / 'index.html').read_text(encoding='utf-8')
+    urls = re.findall(r'(?:src|href)="([^"#]+)"', html)
+    if 'download/' + SOURCE not in urls:
+        raise ValueError('Missing source link in footer')
+    for url in urls:
+        if not url.startswith('https://') and not (DIST / url).is_file():
+            raise FileNotFoundError(url)
+    for path in DIST.rglob('*'):
+        if path.is_file() and path.stat().st_size > 25 * 1024 * 1024:
+            raise ValueError(f'File exceeds the Pages size limit: {path.name}')
+    print('Ready: dist/ (Windows, macOS, desktop source ZIPs and SHA-256 checked)')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--serve', action='store_true')
+    parser.add_argument('--port', type=int, default=8765)
+    args = parser.parse_args()
+    build()
+    if args.serve:
+        SimpleHTTPRequestHandler.extensions_map['.wasm'] = 'application/wasm'
+        handler = partial(SimpleHTTPRequestHandler, directory=str(DIST))
+        with ThreadingHTTPServer(('127.0.0.1', args.port), handler) as server:
+            print(f'PokéTrail: http://127.0.0.1:{args.port}/', flush=True)
+            try:
+                server.serve_forever()
+            except KeyboardInterrupt:
+                pass

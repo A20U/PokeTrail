@@ -1,0 +1,22 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.sh text eol=lf
+*.png binary
+*.ico binary
+*.woff2 binary
+*.wasm binary
+*.zip binary
+*.pet binary
+*.ptm binary
+
+# GitHub Code → Download ZIP should contain just the desktop projects.
+# A full clone still contains the web app and deployment files.
+/site export-ignore
+/web export-ignore
+/.gitattributes export-ignore
+/.gitignore export-ignore
+/.node-version export-ignore
+/.python-version export-ignore
+/package.json export-ignore
+/package-lock.json export-ignore
+/.github export-ignore

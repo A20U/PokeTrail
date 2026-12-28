@@ -1,0 +1,449 @@
+#import "draw.h"
+using namespace trail;
+using namespace pt;
+
+@interface TrailView:NSView {
+@public
+ LiveScene live;
+ double tx,ty;
+}
+@end
+@implementation TrailView
+-(BOOL)isFlipped{return YES;}
+-(BOOL)isOpaque{return NO;}
+-(void)drawRect:(NSRect)dirty{
+ auto ctx=[[NSGraphicsContext currentContext] CGContext];
+ CGContextClearRect(ctx,[self bounds]);
+ render(ctx,live.canvas,tx,ty);
+}
+@end
+
+@interface Cover:NSView {
+@public
+ Showcase demo;
+ int speciesID;
+ double last;
+ BOOL tapped;
+ int spin;
+}
+@end
+@implementation Cover
+-(BOOL)isFlipped{return YES;}
+-(void)mouseDown:(NSEvent*)event{tapped=YES;}
+-(void)scrollWheel:(NSEvent*)event{
+ double d=[event scrollingDeltaY];if(!d)d=[event scrollingDeltaX];
+ if(abs(d)>.01)spin=d>0?4:8;
+}
+-(void)drawRect:(NSRect)dirty{
+ if(!valid(speciesID)||!model(speciesID).nb)return;
+ NSRect frame=[self bounds];
+ auto ctx=[[NSGraphicsContext currentContext] CGContext];
+ C c=themes[speciesID].paper;
+ CGContextSetRGBFillColor(ctx,((c>>16)&255)/255.,((c>>8)&255)/255.,(c&255)/255.,1);
+ CGContextFillRect(ctx,frame);
+ auto p=[self convertPoint:[[self window] mouseLocationOutsideOfEventStream] fromView:nil];
+ double d=[[self window]backingScaleFactor];
+ double t=now();float dt=last?float(t-last):.01f;last=t;
+ BOOL near=p.x>=0&&p.y>=0&&p.x<frame.size.width&&p.y<frame.size.height;
+ float x=near?float((p.x-252)/258.):0,y=near?float((p.y-90)/117.):0;
+ demo.show(speciesID,float(136*d),dt,x,y,spin|(tapped?1:0)|((near&&([NSEvent pressedMouseButtons]&1))?2:0));tapped=NO;spin=0;
+ CGContextSetRGBFillColor(ctx,.11,.08,.03,.10);
+ double origin=speciesID==Pika?252:278;
+ CGContextFillEllipseInRect(ctx,CGRectMake(origin-57,151,114,13));
+ render(ctx,demo.canvas,origin,89,1/d);
+}
+@end
+
+// Only public cursor images are compared. No windows or screen contents
+// are sampled. Unknown shapes fall back to a dot.
+@interface PinSampler:NSObject {
+ NSData* signatures[32];
+ NSPoint hotspots[32];
+ int kind[32],used;
+ NSData* previous;
+ int form;
+}
+-(int)sample;
+@end
+@implementation PinSampler
+-(instancetype)init{
+ self=[super init];
+ if(self){
+  NSCursor* cursors[]={[NSCursor arrowCursor],[NSCursor IBeamCursor],[NSCursor resizeLeftRightCursor],
+                       [NSCursor resizeUpDownCursor],[NSCursor pointingHandCursor],[NSCursor openHandCursor],[NSCursor closedHandCursor]};
+  auto add=[&](NSCursor* cursor,int shape){
+   if(!cursor||used>=32)return;
+   signatures[used]=[[cursor image] TIFFRepresentation];hotspots[used]=[cursor hotSpot];kind[used++]=shape;
+  };
+  constexpr int shapes[]={0,1,2,3,7,6,6};
+  for(int i=0;i<7;i++)add(cursors[i],shapes[i]);
+#if defined(PT_CROSS) || __MAC_OS_X_VERSION_MAX_ALLOWED >= 150000
+  if([NSCursor respondsToSelector:@selector(frameResizeCursorFromPosition:inDirections:)]){
+   constexpr int position[]={1,2,4,8,3,9,6,12},ids[]={3,2,3,2,4,5,5,4};
+   for(int j=0;j<8;j++)for(int z=1;z<=3;z++){
+#ifdef PT_CROSS
+    add([NSCursor frameResizeCursorFromPosition:position[j] inDirections:z],ids[j]);
+#else
+    if(@available(macOS 15.0,*))add([NSCursor frameResizeCursorFromPosition:(NSCursorFrameResizePosition)position[j] inDirections:(NSCursorFrameResizeDirections)z],ids[j]);
+#endif
+   }
+  }
+#endif
+ }
+ return self;
+}
+-(int)sample{
+ if(![NSCursor respondsToSelector:@selector(currentSystemCursor)])return 0;
+ NSCursor* c=[NSCursor currentSystemCursor];if(!c)return 0;
+ NSPoint spot=[c hotSpot];NSData* bytes=[[c image] TIFFRepresentation];
+ if(!bytes)return 0;
+ if([previous isEqualToData:bytes])return form;
+ previous=bytes;
+ form=0;
+ for(int i=0;i<used;i++){
+  if(abs(hotspots[i].x-spot.x)<.6&&abs(hotspots[i].y-spot.y)<.6&&[signatures[i] isEqualToData:bytes]){
+   form=kind[i];break;
+  }
+ }
+ return form;
+}
+@end
+
+@interface TrailApp:NSObject<NSApplicationDelegate,NSWindowDelegate> {
+ NSWindow *layer,*panel;
+ TrailView* overlay;
+ Cover* portraitView;
+ NSTextField *sizeText,*speedText,*detail;
+ NSButton *pets[6],*checks[5],*use;
+ NSMenuItem *names[6],*enableItem,*loginItem;
+ NSStatusItem* status;
+ PinSampler* sampler;
+ NSTimer* timer;
+ id globalEvents,localEvents;
+ Settings prefs;
+ BOOL running,hidden,shown,closing;
+ int asleep,buttons,sampleValue,refresh;
+ double lastTick,lastPose,lastPin,lastMove,lastButton,interval;
+ float dpi;
+ V lastPoint;
+ double lastScreen;
+ R monitor;
+}
+-(void)refill;
+-(void)updatePointer;
+-(void)schedule:(int)fps;
+-(void)tick:(NSTimer*)timer;
+-(void)begin;
+-(void)end;
+-(void)show:(id)sender;
+-(void)react:(NSEvent*)event;
+@end
+
+static NSMenuItem* menuRow(NSMenu* menu,NSString* title,id host,SEL action,NSInteger tag=0){
+ auto item=[[NSMenuItem alloc]initWithTitle:title action:action keyEquivalent:@""];
+ [item setTarget:host];[item setTag:tag];[menu addItem:item];return item;
+}
+static NSTextField* caption(NSView* base,NSString* s,NSRect r,double pt,bool major=false){
+ auto text=[NSTextField labelWithString:s];[text setFrame:r];[text setFont:[NSFont systemFontOfSize:pt weight:major?NSFontWeightSemibold:0.]];
+ [base addSubview:text];return text;
+}
+@implementation TrailApp
+-(void)prepareMenu{
+ status=[[NSStatusBar systemStatusBar]statusItemWithLength:NSVariableStatusItemLength];
+ NSImage* symbol=[NSImage imageWithSystemSymbolName:@"pawprint.fill" accessibilityDescription:@"PokéTrail"];
+ if(symbol)[[status button]setImage:symbol];else [[status button]setTitle:@"PT"];
+ [[status button]setToolTip:@"PokéTrail · 桌面伙伴"];
+ NSMenu* menu=[[NSMenu alloc]initWithTitle:@"PokéTrail"];
+ menuRow(menu,@"打开伙伴面板",self,@selector(show:));
+ enableItem=menuRow(menu,@"启用桌面指针",self,@selector(toggle:));
+ [menu addItem:[NSMenuItem separatorItem]];
+ for(int i=0;i<Count;i++){
+  names[i]=menuRow(menu,species(i),self,@selector(choose:),i);[names[i]setImage:portrait(i,24)];
+ }
+ [menu addItem:[NSMenuItem separatorItem]];
+ loginItem=menuRow(menu,@"登录时自动启用",self,@selector(login:));
+ menuRow(menu,@"打开系统登录项…",self,@selector(openLogin:));
+ menuRow(menu,@"退出并还原指针",self,@selector(quit:));
+ [status setMenu:menu];
+}
+-(void)preparePanel{
+ panel=[[NSWindow alloc]initWithContentRect:NSMakeRect(0,0,596,492)
+  styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable
+  backing:NSBackingStoreBuffered defer:NO];
+ [panel setReleasedWhenClosed:NO];[panel setTitle:@"PokéTrail  2.0   ·   宝可梦 3D 指针"];[panel setDelegate:self];[panel center];
+ auto base=[panel contentView];
+ portraitView=[[Cover alloc]initWithFrame:NSMakeRect(20,289,556,184)];[base addSubview:portraitView];
+ for(int i=0;i<Count;i++){
+  auto b=[[NSButton alloc]initWithFrame:NSMakeRect(18+i*94,193,89,84)];
+  [b setBezelStyle:NSBezelStyleRegularSquare];[b setButtonType:NSButtonTypePushOnPushOff];
+  [b setImage:portrait(i,49)];[b setImagePosition:NSImageAbove];
+  [b setTag:i];[b setTitle:species(i)];[b setTarget:self];[b setAction:@selector(choose:)];
+  [b setFont:[NSFont systemFontOfSize:13.]];[base addSubview:b];pets[i]=b;
+ }
+ sizeText=caption(base,@"伙伴大小",NSMakeRect(22,160,260,21),13,true);
+ speedText=caption(base,@"跟随速度",NSMakeRect(310,160,260,21),13,true);
+ for(int j=0;j<2;j++){
+  auto slider=[NSSlider sliderWithValue:j?prefs.power:prefs.size minValue:j?0:Smallest maxValue:j?100:Biggest
+                         target:self action:@selector(adjust:)];
+  [slider setFrame:NSMakeRect(18+j*288,131,270,23)];[slider setTag:j];[slider setContinuous:YES];
+  [base addSubview:slider];
+ }
+ NSString* labels[]={@"白色描边",@"互动特效",@"自动打盹",@"保留系统指针",@"登录时自动启用"};
+ int X[]={19,120,221,318,442};
+ for(int j=0;j<5;j++){
+  auto b=[NSButton checkboxWithTitle:labels[j] target:self action:j==4?@selector(login:):@selector(configure:)];
+  [b setFrame:NSMakeRect(X[j],87,j<3?96:124,27)];[b setTag:j];[b setFont:[NSFont systemFontOfSize:12.5]];
+  [base addSubview:b];checks[j]=b;
+ }
+ detail=caption(base,@"",NSMakeRect(22,26,365,36),12);
+ [detail setTextColor:[NSColor secondaryLabelColor]];
+ use=[NSButton buttonWithTitle:@"启用桌面指针" target:self action:@selector(toggle:)];
+ [use setFrame:NSMakeRect(406,21,174,38)];[use setKeyEquivalent:@"\r"];[base addSubview:use];
+}
+-(void)prepareLayer{
+ layer=[[NSWindow alloc]initWithContentRect:NSMakeRect(0,0,388,388) styleMask:NSWindowStyleMaskBorderless
+                                   backing:NSBackingStoreBuffered defer:NO];
+ [layer setReleasedWhenClosed:NO];[layer setHasShadow:NO];[layer setOpaque:NO];
+ [layer setBackgroundColor:[NSColor clearColor]];[layer setIgnoresMouseEvents:YES];[layer setHidesOnDeactivate:NO];
+ [layer setLevel:CGWindowLevelForKey(kCGPopUpMenuWindowLevelKey)+1];
+ [layer setCollectionBehavior:NSWindowCollectionBehaviorCanJoinAllSpaces|NSWindowCollectionBehaviorStationary|
+     NSWindowCollectionBehaviorIgnoresCycle|NSWindowCollectionBehaviorFullScreenAuxiliary];
+ overlay=[[TrailView alloc]initWithFrame:NSMakeRect(0,0,388,388)];[layer setContentView:overlay];
+ overlay->live.pet.dblTime=clamp(float([NSEvent doubleClickInterval]),.2f,.81f);
+ sampler=[PinSampler new];
+}
+-(void)save{
+ auto d=[NSUserDefaults standardUserDefaults];
+ [d setInteger:prefs.theme forKey:@"species"];[d setInteger:prefs.size forKey:@"size"];[d setInteger:prefs.power forKey:@"power"];
+ [d setBool:prefs.keep forKey:@"keep"];[d setBool:!prefs.outline forKey:@"noBorder"];
+ [d setBool:!prefs.effects forKey:@"simple"];[d setBool:!prefs.nap forKey:@"awake"];
+}
+-(void)refill{
+ int i=prefs.theme;
+ for(int j=0;j<Count;j++){
+  [pets[j]setState:i==j?NSControlStateValueOn:NSControlStateValueOff];
+  [names[j]setState:i==j?NSControlStateValueOn:NSControlStateValueOff];
+ }
+ [sizeText setStringValue:[NSString stringWithFormat:@"伙伴大小   %d pt",prefs.size]];
+ [speedText setStringValue:[NSString stringWithFormat:@"跟随速度   %d%%",prefs.power]];
+ auto service=[SMAppService mainAppService];
+ bool autoOn=[service status]==SMAppServiceStatusEnabled;
+ bool values[]={prefs.outline,prefs.effects,prefs.nap,prefs.keep,autoOn};
+ for(int j=0;j<5;j++)[checks[j]setState:values[j]?NSControlStateValueOn:NSControlStateValueOff];
+ [loginItem setState:autoOn?NSControlStateValueOn:NSControlStateValueOff];
+ NSString* label=running?@"暂停桌面指针":@"启用桌面指针";
+ [use setTitle:label];[enableItem setTitle:label];
+ NSString* note=!running?@"点击启用后，伙伴会跟随鼠标。":prefs.keep?@"正在跟随系统指针":!hidden?@"系统保留了原指针，伙伴继续跟随。":@"桌面已启用。关闭窗口后可从菜单栏管理。";
+ if([service status]==SMAppServiceStatusRequiresApproval)note=@"请前往系统设置，允许 PokéTrail 在登录时打开。";
+ [detail setStringValue:note];portraitView->speciesID=i;
+}
+-(void)choose:(id)sender{
+ int next=int([sender tag]);if(!valid(next))return;
+ if(!pt::load(next)){notify(@"无法读取伙伴",@"请保留完整的 PokeTrail.app，重新解压后再试。");[self refill];return;}
+ prefs.theme=next;portraitView->tapped=YES;
+ [self save];[self refill];lastMove=now();
+}
+-(void)adjust:(NSSlider*)sender{
+ int n=int(round([sender doubleValue]));
+ if([sender tag])prefs.power=clamp(n,0,100);else prefs.size=clamp(n,Smallest,Biggest);
+ [self save];[self refill];lastMove=now();
+}
+-(void)configure:(NSButton*)sender{
+ bool on=[sender state]==NSControlStateValueOn;
+ switch([sender tag]){
+ case 0:prefs.outline=on;break;
+ case 1:prefs.effects=on;break;
+ case 2:prefs.nap=on;break;
+ case 3:prefs.keep=on;[self updatePointer];break;
+ }
+ [self save];[self refill];lastMove=now();
+}
+-(void)openLogin:(id)sender{[SMAppService openSystemSettingsLoginItems];}
+-(void)login:(id)sender{
+ auto service=[SMAppService mainAppService];NSError* error=nil;
+ if([service status]==SMAppServiceStatusEnabled){
+  if(![service unregisterAndReturnError:&error])[self openLogin:sender];
+ }else if([service status]==SMAppServiceStatusRequiresApproval)[self openLogin:sender];
+ else{
+  [self save];
+  BOOL registered=[service registerAndReturnError:&error];
+  if(!registered||[service status]!=SMAppServiceStatusEnabled){
+   notify(@"确认登录项",@"请在“系统设置 › 通用 › 登录项”中查看 PokéTrail。如果列表里没有它，请用“＋”添加“应用程序”中的 PokeTrail.app。");
+   [self openLogin:sender];
+  }
+ }
+ [self refill];
+}
+-(void)show:(id)sender{
+ [[NSApplication sharedApplication]activateIgnoringOtherApps:YES];
+ if([panel isMiniaturized])[panel deminiaturize:nil];
+ [self refill];[panel makeKeyAndOrderFront:nil];[self schedule:60];
+}
+-(void)windowDidBecomeKey:(NSNotification*)note{[self refill];}
+-(BOOL)applicationShouldHandleReopen:(NSApplication*)app hasVisibleWindows:(BOOL)visible{
+ [self show:nil];return NO;
+}
+-(BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)app{return NO;}
+-(void)toggle:(id)sender{
+ if(running)[self end];else [self begin];
+ [[NSUserDefaults standardUserDefaults]setBool:running forKey:@"enabled"];
+ [self save];[self refill];
+}
+-(void)quit:(id)sender{[[NSApplication sharedApplication]terminate:nil];}
+-(void)releasePointer{
+ if(hidden){CGDisplayShowCursor(CGMainDisplayID());hidden=NO;}
+}
+-(void)updatePointer{
+ if(!running||prefs.keep||asleep||!shown){[self releasePointer];return;}
+ if(!hidden)hidden=(CGDisplayHideCursor(CGMainDisplayID())==0);
+}
+-(void)applicationDidBecomeActive:(NSNotification*)n{
+ if(!overlay)return;[self updatePointer];[self refill];
+}
+-(void)react:(NSEvent*)event{
+ if(!running||asleep||closing)return;
+ int kind=-1;float amount=0;
+ switch([event type]){
+ case NSEventTypeLeftMouseDown:kind=0;break;
+ case NSEventTypeLeftMouseUp:kind=1;break;
+ case NSEventTypeRightMouseDown:kind=2;break;
+ case NSEventTypeRightMouseUp:kind=3;break;
+ case NSEventTypeOtherMouseDown:if([event buttonNumber]==2)kind=4;break;
+ case NSEventTypeOtherMouseUp:if([event buttonNumber]==2)kind=5;break;
+ case NSEventTypeScrollWheel:{
+  double dy=[event scrollingDeltaY],dx=[event scrollingDeltaX];
+  double step=abs(dy)>=abs(dx)?dy:dx;
+  if(abs(step)<.01)return;
+  kind=6;amount=clamp(float(step/([event hasPreciseScrollingDeltas]?34.:1.)),-4.f,4.f);break;
+ }
+ }
+ if(kind<0)return;lastMove=now();
+ V p=pointer();
+ if(kind<6){
+  int flag=1<<(kind/2);bool on=!(kind&1);lastButton=lastMove;
+  if(on==bool(buttons&flag))return;
+  if(on)buttons|=flag;else buttons&=~flag;
+ }
+ overlay->live.input(kind,amount,p.x,p.y);
+}
+-(void)begin{
+ if(running||closing)return;
+ V p=pointer();overlay->live.reset(prefs.theme,p.x,p.y,float(prefs.size));
+ buttons=0;sampleValue=0;lastTick=0;lastMove=lastButton=now();running=YES;
+ NSEventMask mask=(1UL<<NSEventTypeLeftMouseDown)|(1UL<<NSEventTypeLeftMouseUp)|
+ (1UL<<NSEventTypeRightMouseDown)|(1UL<<NSEventTypeRightMouseUp)|(1UL<<NSEventTypeOtherMouseDown)|
+ (1UL<<NSEventTypeOtherMouseUp)|(1UL<<NSEventTypeScrollWheel);
+ __weak TrailApp* app=self;
+ globalEvents=[NSEvent addGlobalMonitorForEventsMatchingMask:mask handler:^(NSEvent* event){[app react:event];}];
+ localEvents=[NSEvent addLocalMonitorForEventsMatchingMask:mask handler:^NSEvent*(NSEvent* event){[app react:event];return event;}];
+ [self schedule:60];[self tick:nil];[self refill];
+}
+-(void)hideLayer{
+ [self releasePointer];[layer orderOut:nil];shown=NO;lastTick=0;
+}
+-(void)end{
+ running=NO;
+ if(localEvents){[NSEvent removeMonitor:localEvents];localEvents=nil;}
+ if(globalEvents){[NSEvent removeMonitor:globalEvents];globalEvents=nil;}
+ [self hideLayer];
+}
+-(void)doze:(NSNotification*)n{asleep|=1;[self hideLayer];}
+-(void)wake:(NSNotification*)n{asleep&=~1;lastMove=now();[self schedule:60];}
+-(void)suspendUser:(NSNotification*)n{asleep|=2;[self hideLayer];}
+-(void)resumeUser:(NSNotification*)n{asleep&=~2;lastMove=now();[self schedule:60];}
+-(void)blank:(NSNotification*)n{asleep|=4;[self hideLayer];}
+-(void)unblank:(NSNotification*)n{asleep&=~4;lastMove=now();[self schedule:60];}
+-(void)schedule:(int)fps{
+ if(closing)return;
+ double next=1./fps;
+ if(timer&&abs(interval-next)<.00001)return;
+ interval=next;[timer invalidate];
+ timer=[NSTimer timerWithTimeInterval:interval target:self selector:@selector(tick:) userInfo:nil repeats:YES];
+ [timer setTolerance:interval*.035];
+ [[NSRunLoop mainRunLoop]addTimer:timer forMode:NSRunLoopCommonModes];
+}
+-(void)tick:(NSTimer*)sender{
+ @autoreleasepool {
+  if(closing)return;
+  if(asleep){[self schedule:2];return;}
+  double t=now();
+  bool visible=[panel isVisible]&&![panel isMiniaturized];
+  if(visible&&t-lastPose>=.031){
+   lastPose=t;[portraitView setNeedsDisplay:YES];
+  }
+  if(!running){[self schedule:visible?30:3];return;}
+  V p=pointer();
+  bool moved=(p-lastPoint).len2()>.00001f;
+  if(moved)lastMove=t;
+  if(!lastTick||!contains(monitor,p)||t-lastScreen>.66){
+   lastScreen=t;
+   monitor=screenFor(p,dpi,refresh);
+  }
+  if(width(monitor)<1||height(monitor)<1){[self hideLayer];return;}
+  auto& world=overlay->live;
+  float dt=lastTick?float(t-lastTick):.01f;
+  if(!lastTick||dt>.35f){
+   world.reset(prefs.theme,p.x,p.y,float(prefs.size));buttons=0;dt=.01f;
+  }
+  int mask=int([NSEvent pressedMouseButtons])&7;
+  if(mask!=buttons&&t-lastButton>.028){
+   for(int n=0;n<3;n++)if((mask^buttons)&(1<<n))world.input(n*2+!(mask&(1<<n)),0,p.x,p.y);
+   buttons=mask;lastMove=t;
+  }
+  if(t-lastPin>(moved?.035:.18)){
+   sampleValue=prefs.keep?0:[sampler sample];lastPin=t;
+   if(hidden&&CGCursorIsVisible()){[self releasePointer];[self refill];}
+  }
+  int options=(prefs.outline?1:0)|(prefs.effects?2:0)|(prefs.nap?4:0)|((prefs.keep||!hidden)?8:0)|(sampleValue==7?16:0);
+  world.pet.cfg.theme=prefs.theme;
+  world.frame(p,dt,monitor,options,sampleValue==7?0:sampleValue,float(prefs.size),float(prefs.power),dpi);
+  int span=int(ceil(max(float(prefs.size),world.pet.currentSize)*5.8f/2))*2+124;
+  double x=floor(p.x)-span*.5,y=floor(-p.y)-span*.5;
+  overlay->tx=-x;overlay->ty=y+span;
+  auto prior=[layer frame];
+  if(prior.size.width!=span)[layer setFrame:NSMakeRect(x,y,span,span) display:NO];
+  else if(prior.origin.x!=x||prior.origin.y!=y)[layer setFrameOrigin:NSPoint{x,y}];
+  [overlay setNeedsDisplay:YES];[overlay displayIfNeeded];
+  if(!shown){
+   [layer orderFrontRegardless];shown=[layer isVisible];
+   if(shown){[self updatePointer];[self refill];}
+  }
+  bool busy=t-lastMove<.94||buttons||world.pet.wheel.active()||world.pet.dizzy.active()||
+    world.pet.path.movingHome||world.pet.letter.changing()||world.pet.activeDetail();
+  [self schedule:busy?refresh:visible?60:40];lastTick=t;lastPoint=p;
+ }
+}
+-(void)applicationDidFinishLaunching:(NSNotification*)notification{
+ auto d=[NSUserDefaults standardUserDefaults];
+ prefs.theme=clamp(int([d integerForKey:@"species"]),0,5);
+ if([d objectForKey:@"size"])prefs.size=clamp(int([d integerForKey:@"size"]),Smallest,Biggest);
+ if([d objectForKey:@"power"])prefs.power=clamp(int([d integerForKey:@"power"]),0,100);
+ prefs.keep=[d boolForKey:@"keep"];prefs.outline=![d boolForKey:@"noBorder"];
+ prefs.effects=![d boolForKey:@"simple"];prefs.nap=![d boolForKey:@"awake"];
+ if(!pt::load(prefs.theme)){notify(@"无法读取 3D 模型",@"请重新解压整个下载包，将 PokeTrail.app 拖入“应用程序”后打开。");[self quit:nil];return;}
+ [self prepareMenu];[self preparePanel];[self prepareLayer];[self refill];
+ auto center=[[NSWorkspace sharedWorkspace]notificationCenter];
+ [center addObserver:self selector:@selector(doze:) name:NSWorkspaceWillSleepNotification object:nil];
+ [center addObserver:self selector:@selector(wake:) name:NSWorkspaceDidWakeNotification object:nil];
+ [center addObserver:self selector:@selector(suspendUser:) name:NSWorkspaceSessionDidResignActiveNotification object:nil];
+ [center addObserver:self selector:@selector(resumeUser:) name:NSWorkspaceSessionDidBecomeActiveNotification object:nil];
+ [center addObserver:self selector:@selector(blank:) name:NSWorkspaceScreensDidSleepNotification object:nil];
+ [center addObserver:self selector:@selector(unblank:) name:NSWorkspaceScreensDidWakeNotification object:nil];
+ if([d boolForKey:@"enabled"]||[[SMAppService mainAppService]status]==SMAppServiceStatusEnabled)[self begin];
+ else [self show:nil];
+}
+-(void)applicationWillTerminate:(NSNotification*)notification{
+ closing=YES;[timer invalidate];timer=nil;[self end];
+ [[[NSWorkspace sharedWorkspace]notificationCenter]removeObserver:self];
+}
+@end
+
+int main(){
+ @autoreleasepool {
+  NSApplication* app=[NSApplication sharedApplication];
+  [app setActivationPolicy:NSApplicationActivationPolicyAccessory];
+  __attribute__((objc_precise_lifetime)) TrailApp* owner=[TrailApp new];
+  [app setDelegate:owner];[app run];
+ }
+ return 0;
+}

@@ -1,0 +1,16 @@
+{
+  "name": "poketrail",
+  "version": "2.0.0",
+  "description": "PokéTrail desktop companions and interactive download page",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.2.0"
+  },
+  "scripts": {
+    "build": "node web/site.mjs",
+    "dev": "node web/site.mjs --serve",
+    "test": "npm run build && node web/check.mjs dist"
+  },
+  "dependencies": {}
+}
