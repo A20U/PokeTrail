@@ -129,9 +129,12 @@ class Desktop {
   double last=seconds(),due=0,raise=0,beat=0,lastSeen=-1;
   HCURSOR lastShape=nullptr;
   bool sleepMode=false;
+  auto report=[&](bool active,bool keep=false,int error=0){
+   notify(active,keep,lease.restoreError()?5:error);
+  };
   auto stop=[&](){
    input.clear();hide();if(registered)raw(false);lease.release();enabled=false;
-   suspend=true;notify(false);
+   suspend=true;report(false);
   };
   auto keys=[&](int i){return (GetAsyncKeyState(i)&0x8000)!=0;};
   auto setKeeps=[&](){
@@ -156,10 +159,10 @@ class Desktop {
     try{
      if(!g){g=std::make_unique<Paint>();}
      if(!s)s=std::make_unique<Surface>();s->create(*g,192,192);
-     region=Region{};raw(true);setKeeps();enabled=true;notify(true,kept,!registered?2:0);suspend=true;due=0;
-    }catch(...){stop();g.reset();s.reset();want=false;notify(false,false,1);continue;}
+     region=Region{};raw(true);setKeeps();enabled=true;report(true,kept,!registered?2:0);suspend=true;due=0;
+    }catch(...){stop();g.reset();s.reset();want=false;report(false,false,1);continue;}
    }else if(dirty&&(m.cfg.keep!=prevKeep||(!kept&&m.cfg.theme!=pinTheme))){
-    setKeeps();notify(true,kept);suspend=true;
+    setKeeps();report(true,kept);suspend=true;
    }else m.cfg.keep=kept;
    double now=seconds();
    if(now<due&&!dirty&&input.empty()&&!sleepMode){
@@ -182,7 +185,7 @@ class Desktop {
    moved=false;
    if(now-beat>.85){
     beat=now;
-    if(!lease.safe()){lease.release();kept=true;m.cfg.keep=true;notify(true,true,4);}
+    if(!lease.safe()){lease.release();kept=true;m.cfg.keep=true;report(true,true,4);}
    }
    CURSORINFO ci{sizeof(ci)};
    bool reported=!!GetCursorInfo(&ci);
@@ -206,7 +209,7 @@ class Desktop {
    bool swapped=GetSystemMetrics(SM_SWAPBUTTON)!=0;
    bool lb=keys(swapped?VK_RBUTTON:VK_LBUTTON),rb=keys(swapped?VK_LBUTTON:VK_RBUTTON),mb=keys(VK_MBUTTON);
    if(!good){
-    if(!kept&&!lease.shape(0)){kept=true;notify(true,true,4);}
+    if(!kept&&!lease.shape(0)){kept=true;report(true,true,4);}
     hide();input.clear();suspend=true;lkey=lb;rkey=rb;mkey=mb;
     due=now+.055;sleepMode=true;continue;
    }
@@ -238,7 +241,7 @@ class Desktop {
    float elapsed=float(now-last);last=now;
    m.advance(p,elapsed,link,precise,busy,text,edge);
    if(!kept&&!lease.shape(m.letter.frame(),edge)){
-    lease.release();kept=true;m.cfg.keep=true;notify(true,true,4);
+    lease.release();kept=true;m.cfg.keep=true;report(true,true,4);
    }
    bool seenL=false,seenR=false,seenM=false;
    while(!input.empty()){
@@ -267,7 +270,7 @@ class Desktop {
     present(*s,region,now-raise>2.25);
     if(now-raise>2.25)raise=now;
    }catch(...){
-    stop();g.reset();s.reset();want=false;notify(false,false,3);continue;
+    stop();g.reset();s.reset();want=false;report(false,false,3);continue;
    }
    sleepMode=m.idle>1.10f&&!m.down&&!m.rightDown&&!m.middleDown&&input.empty()
              &&!m.activeDetail()&&!m.letter.changing()&&!m.wheel.active()&&!m.path.movingHome

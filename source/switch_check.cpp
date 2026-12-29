@@ -19,11 +19,9 @@ static BOOL CALLBACK checkId(HWND w,LPARAM data){
 }
 int wmain(int argc,wchar_t** args){
  if(argc==3&&!wcscmp(args[1],L"--fixture")){
-  const wchar_t* types[]={L"PokeTrail.Desktop.1",L"PokeTrail.Desktop.1.1",
-   L"PokeTrail.Desktop.1.2",L"PokeTrail.Desktop.1.3",L"PokeTrail.Desktop.1.4",L"PokeTrail.Desktop.1.5",L"PokeTrail.Desktop.1.6",L"PokeTrail.Desktop.1.7",L"PokeTrail.Desktop.1.8",L"PokeTrail.Desktop.1.9"};
-  int version=_wtoi(args[2])-10;
-  if(version<0||version>=int(std::size(types)))return 6;
-  auto app=types[version];
+  int version=_wtoi(args[2]);
+  if(version<0||version>=int(std::size(editions)))return 6;
+  auto app=editions[version].type;
   WNDCLASSW wc{};wc.lpfnWndProc=fixture;wc.hInstance=GetModuleHandleW(nullptr);wc.lpszClassName=app;
   if(!RegisterClassW(&wc))return 4;
   HWND h=CreateWindowExW(WS_EX_NOACTIVATE,app,L"Fixture",WS_POPUP,0,0,12,12,nullptr,nullptr,wc.hInstance,nullptr);
@@ -35,11 +33,11 @@ int wmain(int argc,wchar_t** args){
  HDESK desk=CreateDesktopW(name.c_str(),nullptr,nullptr,0,GENERIC_ALL,nullptr);
  if(!desk)return 1;
  bool ok=true;
- for(int version:{0,1,2,3,4,5,6,7,8,9})for(bool same:{false,true}){
+ for(size_t version=0;version<std::size(editions);version++)for(bool same:{false,true}){
   wstring path=module();
-  wstring file=version?L"PokeTrail-1."+std::to_wstring(version)+L".exe":L"PokeTrail.exe";
+  wstring file=editions[version].exe;
   path=path.substr(0,path.find_last_of(L"\\/")+1)+(same?file:L"Other.exe");
-  wstring cmd=L"\""+path+L"\" --fixture "+std::to_wstring(10+version);
+  wstring cmd=L"\""+path+L"\" --fixture "+std::to_wstring(version);
   STARTUPINFOW si{sizeof(si)};si.lpDesktop=name.data();PROCESS_INFORMATION pi{};
   if(!CreateProcessW(path.c_str(),cmd.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,nullptr,&si,&pi))return 2;
   Handle process(pi.hProcess),thread(pi.hThread);
@@ -57,7 +55,7 @@ int wmain(int argc,wchar_t** args){
   }else ok=ok&&result==OldExit::Done;
   WaitForSingleObject(process.h,3300);DWORD rc=0;GetExitCodeProcess(process.h,&rc);
   ok=ok&&rc==0;
-  printf("isolated compatibility test for 1.%d: %s, exit %lu, status %s\n",version,same?"expected sibling":"different executable",rc,ok?"PASS":"FAIL");
+  printf("isolated compatibility test for %ls: %s, exit %lu, status %s\n",file.c_str(),same?"expected sibling":"different executable",rc,ok?"PASS":"FAIL");
  }
  CloseDesktop(desk);
  return ok?0:7;

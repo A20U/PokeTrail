@@ -4,7 +4,7 @@
 #include "login.hpp"
 
 namespace trail {
-constexpr const wchar_t* appClass=L"PokeTrail.Desktop.2.0";
+constexpr const wchar_t* appClass=L"PokeTrail.Desktop.2.0.1";
 constexpr UINT trayMessage=WM_APP+28,restoreMessage=WM_APP+30;
 constexpr int hotID=517;
 inline wstring folder(){
@@ -90,13 +90,13 @@ class App {
   ni.uFlags=NIF_ICON|NIF_MESSAGE|NIF_TIP|NIF_SHOWTIP;ni.uCallbackMessage=trayMessage;
   ni.hIcon=(HICON)LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(101),IMAGE_ICON,
    GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON),LR_SHARED);
-  wcscpy_s(ni.szTip,u.active?L"PokéTrail 2.0 · 桌面指针已启用":L"PokéTrail 2.0 · 点击打开伙伴面板");
+  wcscpy_s(ni.szTip,u.active?L"PokéTrail 2.0.1 · 桌面指针已启用":L"PokéTrail 2.0.1 · 点击打开伙伴面板");
   tray=!!Shell_NotifyIconW(NIM_ADD,&ni);
   if(tray){ni.uVersion=NOTIFYICON_VERSION_4;Shell_NotifyIconW(NIM_SETVERSION,&ni);}
  }
  void updateTray(){
   if(!tray)return;
-  wstring text=u.active?L"PokéTrail 2.0 · 桌面指针已启用":L"PokéTrail 2.0 · 桌面指针已暂停";
+  wstring text=u.active?L"PokéTrail 2.0.1 · 桌面指针已启用":L"PokéTrail 2.0.1 · 桌面指针已暂停";
   if(u.hotkeyWorks)text+=L"  "+u.hotkey;
   wcscpy_s(ni.szTip,text.c_str());Shell_NotifyIconW(NIM_MODIFY,&ni);
  }
@@ -142,7 +142,7 @@ class App {
   if(locks[0].h)return true;
   if(HWND previous=earlierWindow()){
    if(!switchButton||!u.replacing){
-    u.replacing=true;show();u.tell(L"请在面板右下角切换到 2.0",3);return false;
+    u.replacing=true;show();u.tell(L"请在面板右下角切换到 2.0.1",3);return false;
    }
    switch(leaveEarlierVersion(previous)){
     case OldExit::Other:u.tell(L"请先退出其他位置的 PokéTrail，再启用新版",5);return false;
@@ -326,8 +326,16 @@ class App {
   case StateChanged:{
    bool before=u.active;u.active=w!=0;
    int err=int(l)>>1;bool keep=!!(l&1);
-   if(!u.active&&err){
-    u.tell(L"桌面渲染暂时不可用，指针已还原",5);
+   if(!u.active&&!desktop.requested()){
+    original.load();
+    POINT pt{};
+    if(GetCapture()==wnd||(GetCursorPos(&pt)&&WindowFromPoint(pt)==wnd))cursor();
+   }
+   if(err==5){
+    u.tell(L"指针还原未完成，请在鼠标属性中重新应用指针方案",8);
+    if(!IsWindowVisible(wnd))show();
+   }else if(!u.active&&err){
+    u.tell(L"桌面渲染暂时不可用，请重新启用",5);
     if(!IsWindowVisible(wnd))show();
    }else if(u.active&&keep&&!u.cfg.keep)u.tell(L"已启用跟随模式，保留原指针",5);
    else if(u.active&&err==2)u.tell(L"已启用，部分滚动输入可能不可用",5);
@@ -362,7 +370,7 @@ public:
   POINT p={};GetCursorPos(&p);auto monitor=MonitorFromPoint(p,MONITOR_DEFAULTTONEAREST);
   MONITORINFO info{sizeof(info)};GetMonitorInfoW(monitor,&info);auto r=info.rcWork;
   displayHz=monitorHz(monitor);scale=windowScale(monitor);int w=int(round(W*scale)),h=int(round(H*scale));
-  HWND hwnd=CreateWindowExW(WS_EX_APPWINDOW,appClass,L"PokéTrail 2.0 · 宝可梦 3D 指针",WS_POPUP|WS_MINIMIZEBOX|WS_SYSMENU,
+  HWND hwnd=CreateWindowExW(WS_EX_APPWINDOW,appClass,L"PokéTrail 2.0.1 · 宝可梦 3D 指针",WS_POPUP|WS_MINIMIZEBOX|WS_SYSMENU,
      (r.left+r.right-w)/2,(r.top+r.bottom-h)/2,w,h,nullptr,nullptr,instance,this);
   if(!hwnd)return 2;
   desktop.configure(u.cfg);desktop.start(hwnd);
@@ -409,7 +417,7 @@ int WINAPI wWinMain(HINSTANCE h,HINSTANCE,LPWSTR,int){
  }
  bool atLogin=a&&count==2&&!wcscmp(a[1],LoginLink::flag);
  if(a)LocalFree(a);
- Handle one(CreateMutexW(nullptr,TRUE,L"Local\\PokeTrail.Desktop.2.0"));
+ Handle one(CreateMutexW(nullptr,TRUE,L"Local\\PokeTrail.Desktop.2.0.1"));
  if(one.h&&GetLastError()==ERROR_ALREADY_EXISTS){
   if(atLogin)return 0;
   HWND old=FindWindowW(appClass,nullptr);

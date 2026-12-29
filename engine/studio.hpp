@@ -277,7 +277,7 @@ struct Studio{
  void title(Paint& g,const Palette& c){
   ball(g,{37,28},12.6f,c.ink,0xff5347,cfg.night?0x383c44:White);
   g.text(L"PokéTrail",{60,27.5f},19.3f,c.ink,1,Paint::Roman);
-  g.text(L"2.0",{151,29.1f},12,c.muted,1,Paint::Number);
+  g.text(L"2.0.1",{151,29.1f},12,c.muted,1,Paint::Number);
   {
    R r=box(ShowDizzy);V b=middle(r);
    bool hot=hover==ShowDizzy;

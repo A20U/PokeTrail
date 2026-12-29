@@ -3,7 +3,7 @@
 // Test translation unit only. Keep all input synthetic and all windows hidden.
 // Intercept the Windows cursor setter and settings fallback at compile time.
 namespace trail::probe {
-inline std::atomic<int> nset{0},restore{0},frame{0},fallback{0};
+inline std::atomic<int> nset{0},restore{0},frame{0},reloads{0};
 inline std::atomic<bool> armed{false};
 inline std::atomic<uint32_t> activeRGB{0};
 inline std::atomic<LONG> mouseX{480},mouseY{350};
@@ -67,7 +67,7 @@ struct PrivateRole{
  }
  ~PrivateRole(){if(h)DestroyCursor(h);}
 };
-inline HCURSOR privateCursor(HINSTANCE module,LPCWSTR shape){
+inline HCURSOR baseline(HINSTANCE module,LPCWSTR shape){
  static PrivateRole arrow(savedArrow),hand(savedHand),beam(savedBeam);
  static PrivateRole original[5]={PrivateRole(0x174861),PrivateRole(0x174862),PrivateRole(0x174863),PrivateRole(0x174864),PrivateRole(0x174865)};
  if(!module){
@@ -78,10 +78,43 @@ inline HCURSOR privateCursor(HINSTANCE module,LPCWSTR shape){
  }
  return LoadCursorW(module,shape);
 }
+// A real Win32 handle can contain zero visible pixels. Keep the full
+// round trip private, including a partial or rejected scheme reload.
+constexpr DWORD roleIds[]={OCR_NORMAL,OCR_HAND,OCR_IBEAM,OCR_SIZEWE,OCR_SIZENS,OCR_SIZENWSE,OCR_SIZENESW,OCR_SIZEALL};
+struct TrialScheme {
+ HCURSOR slots[8]{};
+ int blankOnReload=0,writes=0,refused=0;
+ bool rejectReload=false;
+ static HCURSOR blank(){
+  BYTE mask[128],ink[128]{};memset(mask,0xff,sizeof(mask));
+  return CreateCursor(GetModuleHandleW(nullptr),0,0,32,32,mask,ink);
+ }
+ void replace(int i,HCURSOR h){
+  if(slots[i])DestroyCursor(slots[i]);
+  slots[i]=h;
+ }
+ void reset(int blankMask){
+  for(int i=0;i<8;i++){
+   auto h=baseline(nullptr,MAKEINTRESOURCEW(roleIds[i]));
+   replace(i,(blankMask&(1<<i))?blank():static_cast<HCURSOR>(CopyImage(h,IMAGE_CURSOR,0,0,0)));
+  }
+ }
+ ~TrialScheme(){for(auto h:slots)if(h)DestroyCursor(h);}
+};
+inline thread_local TrialScheme* trial=nullptr;
+inline HCURSOR privateCursor(HINSTANCE module,LPCWSTR shape){
+ if(!module&&trial)for(int i=0;i<8;i++)if(shape==MAKEINTRESOURCEW(roleIds[i]))return trial->slots[i];
+ return baseline(module,shape);
+}
 inline std::atomic<int> linkRestores{0},wrongRestores{0};
 inline array<C,Count> hoverColors{};
 inline BOOL apply(HCURSOR h,DWORD id){
  if(!h)return FALSE;
+ if(trial)for(int i=0;i<8;i++)if(id==roleIds[i]){
+  trial->writes++;
+  if(trial->refused&(1<<i)){DestroyCursor(h);return FALSE;}
+  trial->replace(i,h);return TRUE;
+ }
  for(int i=0;i<5;i++)if(id==roles[i]){
   if(rejectEdge==i){rejectEdge=-1;DestroyCursor(h);return FALSE;}
   int extent=0;
@@ -110,7 +143,19 @@ inline BOOL apply(HCURSOR h,DWORD id){
  }
  DestroyCursor(h);return TRUE;
 }
-inline BOOL system(UINT,UINT,void*,UINT){fallback++;return TRUE;}
+inline BOOL system(UINT action,UINT value,void* data,UINT flags){
+ require(action==SPI_SETCURSORS&&!value&&!data&&!flags,"unexpected scheme write");
+ reloads++;
+ if(trial){
+  if(trial->rejectReload)return FALSE;
+  trial->reset(trial->blankOnReload);return TRUE;
+ }
+ for(DWORD role:roleIds){
+  auto h=baseline(nullptr,MAKEINTRESOURCEW(role));
+  if(!apply(static_cast<HCURSOR>(CopyImage(h,IMAGE_CURSOR,0,0,0)),role))return FALSE;
+ }
+ return TRUE;
+}
 inline POINT (*syntheticMouse)()=nullptr;
 inline void (*overlayFrame)(POINT,HDC,int,int)=nullptr;
 inline BOOL location(POINT* p){*p=POINT{mouseX,mouseY};return TRUE;}

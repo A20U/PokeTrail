@@ -13,8 +13,9 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / 'site' / 'dist'
 DIST = ROOT / 'dist'
-SOURCE = 'PokeTrail-2.0-Source.zip'
-BINARIES = ('PokeTrail-2.0-Windows.zip', 'PokeTrail-2.0-macOS.zip')
+SOURCE = 'PokeTrail-2.0.1-Source.zip'
+BINARIES = ('PokeTrail-2.0.1-Windows.zip', 'PokeTrail-2.0-macOS.zip')
+PREVIOUS_SOURCE = 'PokeTrail-2.0-Source.zip'
 # Include the six resources and the macOS thumbnails, never the entire checkout.
 DESKTOP = (
     'README.md', 'assets/*.pet', 'checks/posters/mini[0-5].png', 'docs/*.txt',
@@ -88,7 +89,8 @@ def build():
     if DIST.resolve() != DIST or DIST.parent != ROOT:
         raise ValueError('Refusing to replace a linked directory')
     if DIST.exists():
-        if not (DIST / 'download' / SOURCE).is_file() and any(DIST.iterdir()):
+        if any(DIST.iterdir()) and not any((DIST / 'download' / name).is_file()
+                                           for name in (SOURCE, PREVIOUS_SOURCE)):
             raise ValueError('dist/ contains unrecognized files. Move it before building.')
         shutil.rmtree(DIST)
     downloads = DIST / 'download'
@@ -113,10 +115,16 @@ def build():
                 raise ValueError(f'Invalid ZIP: {name}')
         checks.append(line)
     (downloads / 'SHA256SUMS.txt').write_bytes(('\n'.join(checks) + '\n').encode('ascii'))
+    # Old bookmarks and cached copies of the page should offer the fixed build.
+    (DIST / '_redirects').write_text(
+        f'/download/PokeTrail-2.0-Windows.zip /download/{BINARIES[0]} 302\n'
+        f'/download/{PREVIOUS_SOURCE} /download/{SOURCE} 302\n',
+        encoding='ascii', newline='\n')
     html = (DIST / 'index.html').read_text(encoding='utf-8')
     urls = re.findall(r'(?:src|href)="([^"#]+)"', html)
-    if 'download/' + SOURCE not in urls:
-        raise ValueError('Missing source link in footer')
+    for name in (*BINARIES, SOURCE):
+        if 'download/' + name not in urls:
+            raise ValueError(f'Missing download link: {name}')
     for url in urls:
         if not url.startswith('https://') and not (DIST / url).is_file():
             raise FileNotFoundError(url)

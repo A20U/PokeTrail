@@ -43,12 +43,12 @@ def main():
     src,out=map(lambda f:Path(f).resolve(),sys.argv[1:3])
     out.mkdir(exist_ok=True,parents=True)
     page=inline_site(src)
-    base='PokeTrail-2.0-'
+    base='PokeTrail-2.0.1-'
     (out/(base+'网页.html')).write_bytes(page)
     with zipfile.ZipFile(out/(base+'整站.zip'),'w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as z:
         z.writestr('index.html',page)
         for platform in ('Windows','macOS','Source'):
-            name=base+platform+'.zip'
+            name=('PokeTrail-2.0-' if platform=='macOS' else base)+platform+'.zip'
             content=(src/'download'/name).read_bytes()
             assert hashlib.sha256(content).hexdigest()+'  '+name in (src/'download/SHA256SUMS.txt').read_text()
             (out/name).write_bytes(content)

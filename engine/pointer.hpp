@@ -2,7 +2,7 @@
 #include "draw.hpp"
 namespace trail {
 inline HCURSOR duplicateCursor(HCURSOR c){
- return static_cast<HCURSOR>(CopyImage(c,IMAGE_CURSOR,0,0,0));
+ return c?static_cast<HCURSOR>(CopyImage(c,IMAGE_CURSOR,0,0,0)):nullptr;
 }
 struct Stencil {
  Paint g;Surface canvas;
@@ -89,34 +89,118 @@ inline Pin systemEdge(HCURSOR h){
  if(h)for(int i=0;i<edgeKinds;i++)if(h==LoadCursorW(nullptr,resizeResource(i)))return edgePin(i);
  return Pin::Dot;
 }
+// CURSOR_SHOWING, a valid handle and a successful SetSystemCursor can all
+// describe a fully transparent image. Test the composed RGB on both a black
+// and a white background, including classic monochrome AND/XOR cursors.
+class CursorPixels {
+ static constexpr int side=32;
+ HDC dc=CreateCompatibleDC(nullptr);
+ HBITMAP bitmap=nullptr;
+ HGDIOBJ prior=nullptr;
+ DWORD* pixels=nullptr;
+public:
+ CursorPixels(){
+  if(!dc)return;
+  BITMAPINFO bi{};auto& b=bi.bmiHeader;
+  b.biSize=sizeof(b);b.biWidth=side;b.biHeight=-side;b.biPlanes=1;b.biBitCount=32;
+  bitmap=CreateDIBSection(dc,&bi,DIB_RGB_COLORS,(void**)&pixels,nullptr,0);
+  if(bitmap)prior=SelectObject(dc,bitmap);
+ }
+ CursorPixels(const CursorPixels&)=delete;
+ ~CursorPixels(){
+  if(prior)SelectObject(dc,prior);
+  if(bitmap)DeleteObject(bitmap);
+  if(dc)DeleteDC(dc);
+ }
+ bool visible(HCURSOR h)const{
+  if(!h||!prior||!pixels)return false;
+  for(DWORD bg:{0ul,0xfffffful}){
+   std::fill_n(pixels,side*side,bg);
+   if(!DrawIconEx(dc,0,0,h,side,side,0,nullptr,DI_NORMAL))return false;
+   GdiFlush();
+   for(int i=0;i<side*side;i++)if((pixels[i]&0xffffff)!=bg)return true;
+  }
+  return false;
+ }
+};
+constexpr int cursorRoles=3+edgeKinds;
+inline DWORD cursorRole(int i){
+ return i==0?OCR_NORMAL:i==1?OCR_HAND:i==2?OCR_IBEAM:resizeRole(i-3);
+}
+inline HCURSOR systemShape(int i){
+ return LoadCursorW(nullptr,MAKEINTRESOURCEW(cursorRole(i)));
+}
+inline bool visibleRoles(){
+ CursorPixels test;
+ for(int i=0;i<cursorRoles;i++)if(!test.visible(systemShape(i)))return false;
+ return true;
+}
+// A previous runtime override can itself be blank. Build an independent
+// backup without changing the user's selected scheme, even for the panel.
+inline HCURSOR rescueCursor(int i,const CursorPixels& test){
+ static constexpr const wchar_t* files[cursorRoles]={
+  L"aero_arrow.cur",L"aero_link.cur",L"beam_r.cur",L"aero_ew.cur",
+  L"aero_ns.cur",L"aero_nwse.cur",L"aero_nesw.cur",L"aero_move.cur"};
+ wchar_t path[MAX_PATH]{};
+ UINT n=GetWindowsDirectoryW(path,MAX_PATH);
+ if(n&&n<MAX_PATH-40){
+  wcscat_s(path,L"\\Cursors\\");wcscat_s(path,files[i]);
+  auto h=static_cast<HCURSOR>(LoadImageW(nullptr,path,IMAGE_CURSOR,0,0,LR_LOADFROMFILE|LR_DEFAULTSIZE));
+  if(test.visible(h))return h;
+  if(h)DestroyCursor(h);
+ }
+ // A high-contrast arrow also works on installations without Aero files.
+ BYTE mask[128],ink[128]{};memset(mask,0xff,sizeof(mask));
+ for(int y=0;y<21;y++)for(int x=0;x<=y/2;x++){
+  BYTE bit=BYTE(0x80>>(x%8));int k=y*4+x/8;
+  mask[k]&=~bit;
+  if(x>0&&x<y/2&&y<19)ink[k]|=bit;
+ }
+ return CreateCursor(GetModuleHandleW(nullptr),0,0,32,32,mask,ink);
+}
 struct CursorPair{
  HCURSOR arrow=nullptr,link=nullptr,beam=nullptr,edges[edgeKinds]{};
  CursorPair(){load();}
  CursorPair(const CursorPair&)=delete;
+ HCURSOR& slot(int i){return i==0?arrow:i==1?link:i==2?beam:edges[i-3];}
  void load(){
   release();
-  arrow=duplicateCursor(LoadCursorW(nullptr,IDC_ARROW));
-  link=duplicateCursor(LoadCursorW(nullptr,IDC_HAND));
-  beam=duplicateCursor(LoadCursorW(nullptr,IDC_IBEAM));
-  for(int i=0;i<edgeKinds;i++)edges[i]=duplicateCursor(LoadCursorW(nullptr,resizeResource(i)));
+  CursorPixels test;
+  for(int i=0;i<cursorRoles;i++){
+   auto& h=slot(i);h=duplicateCursor(systemShape(i));
+   if(!test.visible(h)){
+    if(h)DestroyCursor(h);
+    h=rescueCursor(i,test);
+   }
+  }
  }
  void release(){
-  auto freeShape=[](HCURSOR& h){if(h)DestroyCursor(h);h=nullptr;};
-  freeShape(arrow);freeShape(link);freeShape(beam);for(auto& h:edges)freeShape(h);
+  for(int i=0;i<cursorRoles;i++){
+   auto& h=slot(i);
+   if(h&&GetCursor()==h)SetCursor(systemShape(i));
+   if(h)DestroyCursor(h);
+   h=nullptr;
+  }
  }
  bool ok()const{
   for(auto h:edges)if(!h)return false;
   return arrow&&link&&beam;
  }
- void restore(){
+ bool restore(){
+  // Windows reloads the current scheme (including .ani frames and hotspots).
+  // CopyImage backups lose animation and may predate a theme change.
+  bool reloaded=!!SystemParametersInfoW(SPI_SETCURSORS,0,nullptr,0);
+  CursorPixels test;
   bool good=true;
-  auto restoreRole=[&](HCURSOR h,DWORD role){
-   auto copy=duplicateCursor(h);
-   if(!copy||!SetSystemCursor(copy,role))good=false;
-  };
-  restoreRole(arrow,OCR_NORMAL);restoreRole(link,OCR_HAND);restoreRole(beam,OCR_IBEAM);
-  for(int i=0;i<edgeKinds;i++)restoreRole(edges[i],resizeRole(i));
-  if(!good)SystemParametersInfoW(SPI_SETCURSORS,0,nullptr,0);
+  for(int i=0;i<cursorRoles;i++){
+   if(reloaded&&test.visible(systemShape(i)))continue;
+   auto install=[&](HCURSOR h){
+    if(!test.visible(h)){if(h)DestroyCursor(h);return false;}
+    return SetSystemCursor(h,cursorRole(i))&&test.visible(systemShape(i));
+   };
+   if(!install(duplicateCursor(slot(i)))&&!install(rescueCursor(i,test)))good=false;
+  }
+  return good;
  }
  ~CursorPair(){release();}
 };
@@ -151,14 +235,14 @@ inline int watchCursor(DWORD id,DWORD token){
  if(!SetEvent(ready))return 2;
  HANDLE h[]={done,parent};
  DWORD code=WaitForMultipleObjects(2,h,FALSE,INFINITE);
- if(code==WAIT_OBJECT_0+1)backup.restore();
+ if(code==WAIT_OBJECT_0+1&&!backup.restore())return 8;
  return 0;
 }
 class PointerLease {
  CursorPair saved;
  InkFrames library[Count];int contour=-1,themeID=0,resizeFrame[edgeKinds]{};
  Handle done,helper;
- bool owns=false;
+ bool owns=false,restoreFailed=false;
  bool startBackup(){
   DWORD id=GetCurrentProcessId(),salt=GetTickCount()^GetCurrentThreadId();
   auto base=guardName(id,salt);
@@ -176,6 +260,7 @@ class PointerLease {
 public:
  bool acquire(const Theme& theme){
   if(!owns){
+   if(restoreFailed){release();if(restoreFailed)return false;}
    saved.load();
    if(!saved.ok()||!startBackup()){release();return false;}
   }
@@ -209,9 +294,10 @@ public:
   }
   return true;
  }
- bool safe()const{return !owns||(helper.h&&WaitForSingleObject(helper,0)==WAIT_TIMEOUT);}
+ bool safe()const{return !owns||(helper.h&&WaitForSingleObject(helper,0)==WAIT_TIMEOUT&&visibleRoles());}
+ bool restoreError()const{return restoreFailed;}
  void release(){
-  if(owns){saved.restore();owns=false;}
+  if(owns||restoreFailed){restoreFailed=!saved.restore();owns=false;}
   if(done.h)SetEvent(done);done.reset();
   if(helper.h)WaitForSingleObject(helper,350);helper.reset();
  }

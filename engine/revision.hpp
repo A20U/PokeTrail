@@ -193,7 +193,7 @@ inline void edgeRolesQA(){
   require(probe::edgeRestores[j]==2,"edge restored to wrong role");
  }
  require(probe::restore==2&&probe::linkRestores==2&&probe::beamRestores==2&&
-      !probe::wrongRestores&&!probe::fallback,"wrong native cursor restoration");
+      !probe::wrongRestores&&probe::reloads==2,"wrong native cursor restoration");
  Crossing cross;
  captureText=&cross;
  probe::overlayFrame=[](POINT origin,HDC dc,int w,int h){captureText->sample(origin,dc,w,h);};

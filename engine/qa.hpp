@@ -56,7 +56,7 @@ inline void cursorQA(){
  int n=probe::nset;int f=probe::frame;d.enable(true);
  await([&](){return probe::frame-f>=5;},"native pointer mode");
  require(n==probe::nset,"unexpected lease");
- d.shutdown();require(!probe::fallback,"emergency fallback invoked");
+ d.shutdown();require(probe::reloads==3,"missing or unexpected cursor scheme reload");
  printf("private restored roles, arrow %d hand %d beam %d mismatches %d\n",int(probe::restore),int(probe::linkRestores),int(probe::beamRestores),int(probe::wrongRestores));
  require(probe::linkRestores>=3&&probe::beamRestores>=3&&probe::restore>=3&&!probe::wrongRestores,"restored the wrong cursor role");
  fprintf(stderr,"PASS isolated desktop loop. %d swaps, %d restores, %d frames. No system changes.\n",

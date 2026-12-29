@@ -1,10 +1,12 @@
-# PokéTrail 2.0 · 宝可梦 3D 桌面指针
+# PokéTrail · 宝可梦 3D 桌面指针
 
 [在线体验与下载](https://poketrail.pages.dev/) · [GitHub 仓库](https://github.com/KAHAX/PokeTrail) · [Windows 使用说明](docs/windows.txt) · [Mac 使用说明](docs/macos.txt)
 
 六只伙伴在桌面上跟着鼠标跑、飞或跳。Windows 和 macOS 共用骨骼、材质、动作与跟随算法。网页的 3D 体验使用同一套引擎。
 
 网站页脚的「源码」和 GitHub 的 **Code → Download ZIP** 提供[桌面端源码](https://github.com/KAHAX/PokeTrail/archive/refs/heads/main.zip)，包含 Windows、macOS、模型、缩略图、构建脚本和说明。要开发网页，请用 Git 克隆完整仓库。此项目是非官方同人作品，请仅在获得相关素材使用许可的范围内使用。
+
+**Windows 2.0.1** 修复了暂停或退出时可能恢复成透明指针的问题。新版会加载当前 Windows 指针方案并检查八种光标的可见性，保留动态主题。macOS 仍为 2.0 测试版。
 
 ## 快速构建桌面端
 
@@ -28,7 +30,7 @@ open release/PokeTrail.app
 
 ## 第一次使用
 
-- **Windows 10 / 11 x64**　解压后把文件夹放在固定位置，从托盘退出旧版，双击 PokeTrail-2.0.exe。选择伙伴，关掉「保留系统指针」，点击「启用桌面指针」，打开「登录时自动启用」。点减号收进托盘，关闭按钮会退出。详见 [Windows 说明](docs/windows.txt)。
+- **Windows 10 / 11 x64**　解压后把文件夹放在固定位置，从托盘退出旧版，双击 PokeTrail-2.0.1.exe。选择伙伴，关掉「保留系统指针」，点击「启用桌面指针」，打开「登录时自动启用」。点减号收进托盘，关闭按钮会退出。详见 [Windows 说明](docs/windows.txt)。
 - **macOS 13+ 测试版**　在访达里解压，将整个 PokeTrail.app 放进「应用程序」。选择并启用伙伴，勾选「登录时自动启用」。若未注册成功，在「系统设置 › 通用 › 登录项与扩展」中添加一次。关闭设置窗口后从菜单栏爪印管理。详见 [Mac 说明](docs/macos.txt)。
 - **登录与退出**　设置一次后，进入当前账户时会在后台显示伙伴。3D 动画需要应用运行，系统的登录画面、锁屏和安全桌面沿用原指针。先关闭登录选项，再退出应用，便能恢复原来的使用方式。手动添加的登录项也需手动移除。
 - **发行状态**　Windows 未用商业发布者证书签名。Mac 安装包仅做了本地临时签名，未使用 Apple Developer ID，未经公证，也没有在 Mac 真机上验证。系统可能阻止打开。请核实来源并参阅 [Apple 安全说明](https://support.apple.com/zh-cn/102445)。部分 Mac 系统保留原箭头，伙伴仍可跟随。
@@ -116,7 +118,7 @@ python web/offline.py dist out
 - **伙伴大小** 调节角色尺寸，**跟随速度** 调节它追得有多紧。两者都不会改变系统鼠标速度。白色描边、互动特效、自动打盹可单独关闭，右上角的月亮或太阳控制面板深浅色。
 - 勾选 **保留系统指针**，伙伴仍会跟随，光标保持 Windows 原样。想看彩色圆点、I 形和方向箭头，请取消勾选。在绘制专用指针的应用、独占全屏、游戏、隐藏鼠标的场景及 UAC 安全桌面上，部分效果可能不可见。
 - 偏好保存在本机 %LOCALAPPDATA%\PokeTrail\settings.ini。手动打开时先进入预览。勾选「登录时自动启用」后，程序会在当前用户的启动文件夹中创建 PokeTrail.lnk，登录时使用 --login 在后台启用。取消勾选即可移除本程序创建的快捷方式。使用应用无需联网、管理员权限或单独的模型文件夹。
-- 桌面跟随使用透明、可穿透的窗口。选择彩色圆点后，程序临时替换 Windows 的箭头、手形、文本、四个方向的调整大小和四向移动光标。一个同名后台进程保存原样，主程序异常关闭时会尝试恢复。正常暂停和退出时它会一起结束。系统拒绝更换光标时会尝试保留系统指针。
+- 桌面跟随使用透明、可穿透的窗口。选择彩色圆点后，程序临时替换 Windows 的箭头、手形、文本、四个方向的调整大小和四向移动光标。暂停、退出或勾选「保留系统指针」时，程序会重新加载 Windows 当前指针方案，检查各个形状在黑白背景下能否显示。加载失败时使用经过检查的备份。主程序异常退出时，同名辅助进程也会执行这套恢复操作。程序不会写入系统指针方案。
 - 如果系统异常中断后未恢复，可在 Windows 鼠标属性的“指针”选项卡重新应用原方案。
 
 ## 源码与重建
@@ -150,7 +152,7 @@ blender -b --factory-startup --disable-autoexec --python-exit-code 7 -P .\source
 
 ~~~powershell
 .\build.cmd test
-foreach ($test in 'shell','sides','sparks','latch','boundary','held','resize','floor','pins','flicker','demo','winding','hand','panel','compare','other','overlay','hold','steps','seam','quiet','orbit','play','interrupt','stop','motor','mixed','race','phase','kicks','hero','ink','qa','tracking','cadence','handoff','circle','first','precision','strokes','vertical','edges','trial','bearings','daily','realtime') {
+foreach ($test in 'recovery','shell','sides','sparks','latch','boundary','held','resize','floor','pins','flicker','demo','winding','hand','panel','compare','other','overlay','hold','steps','seam','quiet','orbit','play','interrupt','stop','motor','mixed','race','phase','kicks','hero','ink','qa','tracking','cadence','handoff','circle','first','precision','strokes','vertical','edges','trial','bearings','daily','realtime') {
     ..\bin\test.exe $test
     if ($LASTEXITCODE) { throw $test }
 }
@@ -186,6 +188,7 @@ python encode.py ..\checks\PokeTrail.mp4
 | orbit、play、interrupt | 快慢圈区分，顺逆时针、偏心起步、不同半径、晕倒后的恢复，以及动作中途被打断 |
 | stop、race、kicks | 暂停期间漂移、换边时前后脚的屏幕位移、步频曲线和两脚分开的踢腿幅度 |
 | motor、mixed、phase、handoff | 单格、连续、反向、混合操作和不同起始姿势下的关节与顶点连续性 |
+| recovery | 在私有光标上模拟全透明的初始快照、加载后部分或全部形状缺失、系统拒绝还原和重试 |
 | ink、qa | 六色原生光标的中心热点和颜色、变形、切换与恢复，包括模拟系统拒绝的情况 |
 | tracking、cadence、vertical、edges | 多种刷新率、鼠标采样频率、追赶方向、折返、微调和屏幕边缘 |
 | flow、circle、first、precision、strokes | 蒙皮后的顶点连续性、小范围变向、从曲线切到直线等跟随轨迹 |

@@ -1,6 +1,49 @@
 #pragma once
 #include "flow.hpp"
 namespace trail {
+inline void recoveryQA(){
+ probe::TrialScheme scheme;
+ probe::trial=&scheme;
+ {
+  scheme.reset(0xff);
+  require(!visibleRoles(),"transparent handles passed validation");
+  CursorPixels pixels;
+  probe::PrivateRole black(0),white(0xffffff);
+  require(pixels.visible(black.h)&&pixels.visible(white.h),"black or white cursor missed");
+  CursorPair panel;
+  for(int i=0;i<cursorRoles;i++)require(pixels.visible(panel.slot(i)),"blank private cursor");
+  require(!probe::reloads&&!scheme.writes,"preview modified system");
+  PointerLease lease;
+  for(int scenario=0;scenario<4;scenario++){
+   scheme.reset(0xff);
+   require(lease.acquire(themes[scenario])&&lease.safe(),"desktop acquisition");
+   if(scenario==0){
+    scheme.replace(0,probe::TrialScheme::blank());
+    require(!lease.safe(),"lost native dot was not detected");
+   }
+   scheme.writes=0;
+   scheme.rejectReload=scenario==2;
+   scheme.blankOnReload=scenario==1?4:scenario==3?255:0;
+   lease.release();
+   int expected=scenario==0?0:scenario==1?1:8;
+   require(!lease.restoreError()&&visibleRoles(),"invisible cursor after pause");
+   require(scheme.writes==expected,"overwrote an intact role or skipped a blank role");
+   if(scenario==0)require(probe::getCenter(scheme.slots[0])==probe::savedArrow,"scheme not restored");
+   lease.release();
+   require(probe::reloads==scenario+1,"duplicate restoration");
+  }
+  scheme.reset(0);scheme.blankOnReload=0;
+  require(lease.acquire(themes[0]),"retry fixture activation");
+  scheme.rejectReload=true;scheme.refused=1;
+  lease.release();
+  require(lease.restoreError(),"restore failure reported as success");
+  scheme.refused=0;lease.release();
+  require(!lease.restoreError()&&visibleRoles(),"retry failed");
+  require(probe::getCenter(scheme.slots[0])==probe::savedArrow,"wrong backup");
+ }
+ probe::trial=nullptr;
+ printf("PASS transparent snapshots, black/white cursors, 8 roles, partial and failed reloads, retry\n");
+}
 inline void inkBoard(){
  Paint g;Surface s;s.create(g,1000,432);g.begin(4.f);g.clear(0xf9f8f4,1);
  for(int j=0;j<3;j++){

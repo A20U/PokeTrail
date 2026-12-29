@@ -13,11 +13,12 @@ def entry(z,name,contents,mode=0o644):
     z.writestr(meta,contents,compresslevel=9)
 for kind in ('Windows','macOS'):
     win=kind=='Windows'
-    out=dest/('PokeTrail-2.0-'+kind+'.zip')
+    base='PokeTrail-2.0.1' if win else 'PokeTrail-2.0'
+    out=dest/(base+'-'+kind+'.zip')
     with zipfile.ZipFile(out,'w') as z:
         if win:
-            entry(z,'PokeTrail-2.0/PokeTrail-2.0.exe',(root/'release/PokeTrail.exe').read_bytes(),0o755)
-            entry(z,'PokeTrail-2.0/使用说明.txt',(root/'docs/windows.txt').read_text(encoding='utf8').replace('\n','\r\n').encode('utf-8-sig'))
+            entry(z,f'{base}/{base}.exe',(root/'release/PokeTrail.exe').read_bytes(),0o755)
+            entry(z,f'{base}/使用说明.txt',(root/'docs/windows.txt').read_text(encoding='utf8').replace('\n','\r\n').encode('utf-8-sig'))
         else:
             app=root/'release/PokeTrail.app'
             for p in sorted(app.rglob('*')):
@@ -31,7 +32,7 @@ for kind in ('Windows','macOS'):
         assert all(not p.startswith('/') and '..' not in p and '\\' not in p for p in z.namelist())
         if win:
             assert len(z.filelist)==2
-            assert z.read('PokeTrail-2.0/PokeTrail-2.0.exe')==(root/'release/PokeTrail.exe').read_bytes()
+            assert z.read(f'{base}/{base}.exe')==(root/'release/PokeTrail.exe').read_bytes()
         else:
             assert len(z.filelist)==17
             assert z.getinfo('PokeTrail.app/Contents/MacOS/PokeTrail').external_attr>>16==0o100755

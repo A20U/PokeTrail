@@ -110,6 +110,7 @@ int wmain(int argc,wchar_t** argv){
   if(argc>1&&wstring(argv[1])==L"shell")shellCheck();
   else if(argc>1&&wstring(argv[1])==L"sides"){angleSheet();vineCheck();}
   else if(argc>1&&wstring(argv[1])==L"sparks"){flashSheet();arcCheck();}
+  else if(argc>1&&wstring(argv[1])==L"recovery")recoveryQA();
   else if(argc>1&&wstring(argv[1])==L"pins")edgeShapeQA();
   else if(argc>1&&wstring(argv[1])==L"boundary")edgeLatch();
   else if(argc>1&&wstring(argv[1])==L"latch")latchQA();
