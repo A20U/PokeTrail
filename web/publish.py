@@ -48,6 +48,14 @@ def digest(path):
 
 def make_source(output):
     files = sorted(collect(ROOT, DESKTOP))
+    required = {'engine/build.cmd', 'engine/main.cpp', 'mac/main.mm', 'mac/build-mac.sh',
+                'mac/bundle.py', 'mac/build-cross.ps1', 'mac/validate.py'}
+    required.update(f'assets/{n:03d}.pet' for n in (1, 4, 7, 25, 129, 151))
+    required.update(f'portable/models/{i}.ptm' for i in range(6))
+    required.update(f'checks/posters/mini{i}.png' for i in range(6))
+    missing = required.difference(rel.as_posix() for rel in files)
+    if missing:
+        raise ValueError(f'Missing desktop build inputs: {sorted(missing)}')
     with zipfile.ZipFile(output, 'w') as archive:
         for rel in files:
             info = zipfile.ZipInfo('PokeTrail/' + rel.as_posix(), (2026, 12, 28, 0, 0, 0))
@@ -76,6 +84,10 @@ def build():
     for rel in collect(SITE, PUBLIC):
         (DIST / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(SITE / rel, DIST / rel)
+    for i in range(6):
+        for rel in (f'models/{i}.ptm', f'art/mini{i}.png', f'art/pose{i}.png'):
+            if not (DIST / rel).is_file():
+                raise FileNotFoundError(rel)
     expected = (SITE / 'download/SHA256SUMS.txt').read_text(encoding='ascii').splitlines()
     checks = []
     for name in (*BINARIES, SOURCE):

@@ -1,10 +1,10 @@
 # PokéTrail 2.0 · 宝可梦 3D 桌面指针
 
-[GitHub 仓库](https://github.com/KAHAX/PokeTrail) · [Windows 使用说明](docs/windows.txt) · [Mac 使用说明](docs/macos.txt)
+[在线体验与下载](https://poketrail.pages.dev/) · [GitHub 仓库](https://github.com/KAHAX/PokeTrail) · [Windows 使用说明](docs/windows.txt) · [Mac 使用说明](docs/macos.txt)
 
 六只伙伴在桌面上跟着鼠标跑、飞或跳。Windows 和 macOS 共用骨骼、材质、动作与跟随算法。网页的 3D 体验使用同一套引擎。
 
-网站页脚的「源码」和 GitHub 的 **Code → Download ZIP** 提供桌面端源码，包含 Windows、macOS、模型、缩略图、构建脚本和说明。要开发网页，请用 Git 克隆完整仓库。此项目是非官方同人作品，请仅在获得相关素材使用许可的范围内使用。
+网站页脚的「源码」和 GitHub 的 **Code → Download ZIP** 提供[桌面端源码](https://github.com/KAHAX/PokeTrail/archive/refs/heads/main.zip)，包含 Windows、macOS、模型、缩略图、构建脚本和说明。要开发网页，请用 Git 克隆完整仓库。此项目是非官方同人作品，请仅在获得相关素材使用许可的范围内使用。
 
 ## 快速构建桌面端
 
@@ -55,7 +55,7 @@ npm test
 - `site/dist/` 保存可编辑的 HTML、CSS、JavaScript、WebAssembly、六个模型、字体、图片、字体许可和已发布的两个应用安装包。
 - `web/` 保存引擎入口、资源生成和检查脚本。`npm run build` 从网页目录复制公开资源，按桌面端文件清单生成源码 ZIP，校验应用包及链接，并在根目录 `dist/` 输出静态站点。该目录会在每次构建时重建，请只在源目录编辑。
 - `npm test` 重新构建网站，检查六只伙伴的显示和交互，包含 36 组绕圈测试。浏览器需支持 WebAssembly 和 DecompressionStream。
-- Cloudflare Pages 连接此 GitHub 仓库，生产分支选 `main`，根目录保持仓库根目录，构建命令为 `npm run build`，输出目录为 `dist`。每次向生产分支推送时重新构建，网站不依赖运行时密钥。
+- Cloudflare Pages 项目 `poketrail` 连接此 GitHub 仓库，生产分支为 `main`，根目录为仓库根目录，构建命令为 `npm run build`，输出目录为 `dist`。使用构建环境自带的 Python 3。向生产分支推送后，构建成功的版本会发布到 [poketrail.pages.dev](https://poketrail.pages.dev/)。网站不依赖运行时密钥。
 - **更新应用包** 时请先重建对应平台的应用并完成下方的打包步骤，再将新版安装包、校验值、说明和代码一并提交。Pages 不会运行桌面编译器，也不会替换证书或完成公证。
 
 ### 一键生成可离线打开的页面
