@@ -54,6 +54,8 @@ npm test
 
 - `site/dist/` 保存可编辑的 HTML、CSS、JavaScript、WebAssembly、六个模型、字体、图片、字体许可和已发布的两个应用安装包。
 - `web/` 保存引擎入口、资源生成和检查脚本。`npm run build` 从网页目录复制公开资源，按桌面端文件清单生成源码 ZIP，校验应用包及链接，并在根目录 `dist/` 输出静态站点。该目录会在每次构建时重建，请只在源目录编辑。
+- 在 Git 工作目录内，打包脚本只收录清单内已被 Git 跟踪的文件。添加图片、模型或源码时，先用 `git add` 将需要发布的文件纳入版本管理。仓库的 `.gitattributes` 单独控制 GitHub 下载 ZIP 的范围。
+- `dist/download/SHA256SUMS.txt` 列出 Windows、Mac 和桌面源码三个 ZIP 的 SHA-256。可在 PowerShell 用 `Get-FileHash .\dist\download\*.zip` 核对。在 macOS 上进入 `dist/download` 后运行 `shasum -a 256 -c SHA256SUMS.txt`。
 - `npm test` 重新构建网站，检查六只伙伴的显示和交互，包含 36 组绕圈测试。浏览器需支持 WebAssembly 和 DecompressionStream。
 - Cloudflare Pages 项目 `poketrail` 连接此 GitHub 仓库，生产分支为 `main`，根目录为仓库根目录，构建命令为 `npm run build`，输出目录为 `dist`。使用构建环境自带的 Python 3。向生产分支推送后，构建成功的版本会发布到 [poketrail.pages.dev](https://poketrail.pages.dev/)。网站不依赖运行时密钥。
 - **更新应用包** 时请先重建对应平台的应用并完成下方的打包步骤，再将新版安装包、校验值、说明和代码一并提交。Pages 不会运行桌面编译器，也不会替换证书或完成公证。

@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import subprocess
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,11 +28,22 @@ PUBLIC = (
     'lib/*.js', 'lib/*.wasm', 'models/*.ptm', 'fonts/*.woff2', 'fonts/*-LICENSE.txt',
     *('download/' + name for name in BINARIES),
 )
+TEXT_SOURCE = {'.cmd', '.cpp', '.h', '.hpp', '.manifest', '.md', '.mm',
+               '.ps1', '.py', '.rc', '.sh', '.txt'}
 
 
-def collect(root, patterns):
+def tracked_files():
+    """Keep untracked local files out of builds made from a Git checkout."""
+    if not (ROOT / '.git').exists():
+        return None
+    index = subprocess.check_output(['git', 'ls-files', '--cached', '-z'], cwd=ROOT)
+    return {Path(name) for name in index.decode('utf-8').split('\0') if name}
+
+
+def collect(root, patterns, tracked):
     for pattern in patterns:
-        matches = sorted(root.glob(pattern))
+        matches = sorted(p for p in root.glob(pattern)
+                         if tracked is None or p.relative_to(ROOT) in tracked)
         if not matches:
             raise FileNotFoundError(pattern)
         for path in matches:
@@ -46,8 +58,8 @@ def digest(path):
     return sha256(path.read_bytes()).hexdigest()
 
 
-def make_source(output):
-    files = sorted(collect(ROOT, DESKTOP))
+def make_source(output, tracked):
+    files = sorted(collect(ROOT, DESKTOP, tracked), key=lambda p: p.as_posix())
     required = {'engine/build.cmd', 'engine/main.cpp', 'mac/main.mm', 'mac/build-mac.sh',
                 'mac/bundle.py', 'mac/build-cross.ps1', 'mac/validate.py'}
     required.update(f'assets/{n:03d}.pet' for n in (1, 4, 7, 25, 129, 151))
@@ -63,7 +75,7 @@ def make_source(output):
             mode = 0o755 if rel.suffix == '.sh' else 0o644
             info.external_attr = (stat.S_IFREG | mode) << 16
             data = (ROOT / rel).read_bytes()
-            if rel.suffix in {'.cmd', '.sh'}:
+            if rel.suffix in TEXT_SOURCE:
                 data = data.replace(b'\r\n', b'\n')
                 if rel.suffix == '.cmd':
                     data = data.replace(b'\n', b'\r\n')
@@ -72,6 +84,7 @@ def make_source(output):
 
 
 def build():
+    tracked = tracked_files()
     if DIST.resolve() != DIST or DIST.parent != ROOT:
         raise ValueError('Refusing to replace a linked directory')
     if DIST.exists():
@@ -80,8 +93,8 @@ def build():
         shutil.rmtree(DIST)
     downloads = DIST / 'download'
     downloads.mkdir(parents=True)
-    make_source(downloads / SOURCE)
-    for rel in collect(SITE, PUBLIC):
+    make_source(downloads / SOURCE, tracked)
+    for rel in collect(SITE, PUBLIC, tracked):
         (DIST / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(SITE / rel, DIST / rel)
     for i in range(6):
