@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / 'site' / 'dist'
 DIST = ROOT / 'dist'
 SOURCE = 'PokeTrail-2.0.1-Source.zip'
+REPOSITORY = 'https://github.com/KAHAX/PokeTrail'
 BINARIES = ('PokeTrail-2.0.1-Windows.zip', 'PokeTrail-2.0-macOS.zip')
 PREVIOUS_SOURCE = 'PokeTrail-2.0-Source.zip'
 # Include the six resources and the macOS thumbnails, never the entire checkout.
@@ -122,7 +123,13 @@ def build():
         encoding='ascii', newline='\n')
     html = (DIST / 'index.html').read_text(encoding='utf-8')
     urls = re.findall(r'(?:src|href)="([^"#]+)"', html)
-    for name in (*BINARIES, SOURCE):
+    # The visible source link opens GitHub. Keep the local source archive for
+    # the offline bundle and older bookmarks.
+    source_link = re.search(r'<a\b[^>]*\bclass="source-link"[^>]*>', html)
+    if (not source_link or f'href="{REPOSITORY}"' not in source_link[0]
+            or re.search(r'\sdownload\b', source_link[0])):
+        raise ValueError('The footer source link must open the GitHub repository')
+    for name in BINARIES:
         if 'download/' + name not in urls:
             raise ValueError(f'Missing download link: {name}')
     for url in urls:

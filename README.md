@@ -1,10 +1,10 @@
 # PokéTrail · 宝可梦 3D 桌面指针
 
-[在线体验与下载](https://poketrail.pages.dev/) · [GitHub 仓库](https://github.com/KAHAX/PokeTrail) · [Windows 使用说明](docs/windows.txt) · [Mac 使用说明](docs/macos.txt)
+**[下载桌面端源码 ZIP](https://github.com/KAHAX/PokeTrail/archive/refs/heads/main.zip)** · [在线体验与应用下载](https://poketrail.pages.dev/) · [Windows 使用说明](docs/windows.txt) · [Mac 使用说明](docs/macos.txt)
 
 六只伙伴在桌面上跟着鼠标跑、飞或跳。Windows 和 macOS 共用骨骼、材质、动作与跟随算法。网页的 3D 体验使用同一套引擎。
 
-网站页脚的「源码」和 GitHub 的 **Code → Download ZIP** 提供[桌面端源码](https://github.com/KAHAX/PokeTrail/archive/refs/heads/main.zip)，包含 Windows、macOS、模型、缩略图、构建脚本和说明。要开发网页，请用 Git 克隆完整仓库。此项目是非官方同人作品，请仅在获得相关素材使用许可的范围内使用。
+网站页脚的「源码」会在新标签页打开本仓库。点击上方「下载桌面端源码 ZIP」或选择 **Code → Download ZIP**，即可获取 Windows 和 macOS 源码、模型、缩略图、构建脚本和说明。要开发网页，请用 Git 克隆完整仓库。此项目是非官方同人作品，请仅在获得相关素材使用许可的范围内使用。
 
 **Windows 2.0.1** 修复了暂停或退出时可能恢复成透明指针的问题。新版会加载当前 Windows 指针方案并检查八种光标的可见性，保留动态主题。macOS 仍为 2.0 测试版。
 

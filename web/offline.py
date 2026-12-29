@@ -37,7 +37,8 @@ def inline_site(src):
     fonts='\n\n'.join(read(p.relative_to(src)).replace('--','- -') for p in sorted((src/'fonts').glob('*LICENSE.txt')))
     html=html.replace('</head>','<!--\n'+fonts+'\n-->\n</head>')
     assert all(p.startswith(('#','data:','./PokeTrail-','https:')) for p in re.findall('(?:href|src)="([^"]+)"',html.split('<script>')[0]))
-    assert 'window.PT_ART?' in js and html.count('href="./PokeTrail-')==5
+    assert 'window.PT_ART?' in js and html.count('href="./PokeTrail-')==4
+    assert 'class="source-link" href="https://github.com/KAHAX/PokeTrail"' in html
     return html.encode('utf8')
 def main():
     src,out=map(lambda f:Path(f).resolve(),sys.argv[1:3])
