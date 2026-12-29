@@ -56,9 +56,18 @@ inline void cursorQA(){
  int n=probe::nset;int f=probe::frame;d.enable(true);
  await([&](){return probe::frame-f>=5;},"native pointer mode");
  require(n==probe::nset,"unexpected lease");
- d.shutdown();require(probe::reloads==3,"missing or unexpected cursor scheme reload");
+ // Changing the checkbox while running should release all roles once.
+ // Closing after that must not undo a subsequent change by the user.
+ s.keep=false;d.configure(s);
+ await([&](){return probe::activeRGB==s.colors().accent;},"resuming from system pointer mode");
+ s.keep=true;d.configure(s);
+ await([&](){return probe::activeRGB==base&&probe::edgeRestores[4]==4;},"live system pointer toggle");
+ f=probe::frame;
+ await([&](){return probe::frame-f>=3;},"pet stopped in system pointer mode");
+ d.shutdown();require(probe::reloads==4,"missing or unexpected cursor scheme reload");
  printf("private restored roles, arrow %d hand %d beam %d mismatches %d\n",int(probe::restore),int(probe::linkRestores),int(probe::beamRestores),int(probe::wrongRestores));
- require(probe::linkRestores>=3&&probe::beamRestores>=3&&probe::restore>=3&&!probe::wrongRestores,"restored the wrong cursor role");
+ require(probe::linkRestores==4&&probe::beamRestores==4&&probe::restore==4&&!probe::wrongRestores,"restored the wrong cursor role");
+ for(auto& restoredEdge:probe::edgeRestores)require(restoredEdge==4,"resize cursor missing on keep");
  fprintf(stderr,"PASS isolated desktop loop. %d swaps, %d restores, %d frames. No system changes.\n",
   int(probe::nset),int(probe::restore),int(probe::frame));
 }
