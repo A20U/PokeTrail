@@ -700,6 +700,6 @@ struct Pet{
   if(cfg.effects)for(auto& s:sparks)include(r,s.p,32);
   return r;
  }
- void paint(Paint& g,bool hardware=false,int slot=0);
+ void paint(Paint& g,bool hardware=false,int slot=0,bool inverseCursor=false);
 };
 }
