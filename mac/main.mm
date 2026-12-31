@@ -652,7 +652,7 @@ static NSTextField* caption(NSView* base,NSString* s,NSRect r,double pt,bool maj
     if(hidden)[self refill];
    }
   }
-  int options=(prefs.outline?1:0)|(prefs.effects?2:0)|(prefs.nap?4:0)|((prefs.keep||!hidden)?8:0)|(sampleValue==7?16:0);
+  int options=(prefs.outline?1:0)|(prefs.effects?2:0)|(prefs.nap?4:0)|((prefs.keep||!hidden)?8:0)|(sampleValue==7?16:0)|32;
   world.pet.cfg.theme=prefs.theme;
 #ifndef PT_CROSS
   [overlay glyph:(!hidden || prefs.keep)?-1:sampleValue
@@ -798,6 +798,23 @@ static int testSpecialCursors() {
            paint.ops[paint.ops.size()-2].color==0;
  printf("%s original circle, accent fill and black text and resize outlines\n",circle&&beam&&edge?"PASS":"FAIL");
  if(circle&&beam&&edge)passed++;else failed++;
+ bool hover=pt::load(0);
+ if(!hover){printf("FAIL hover test model load\n");return 1;}
+ for(int hz:{60,144}) {
+  Pet pet;pet.cfg.theme=0;V p{200,200};pet.reset(p);
+  float dt=1.f/hz;
+  for(int i=0;i<2*hz;i++)pet.advance(p,dt,false,false,false,false,Pin::Dot,true);
+  hover &= abs(pet.opacity-.5f)<.01f;
+  for(int i=0;i<hz;i++){p.x+=2;pet.advance(p,dt,false,false,false,false,Pin::Dot,true);}
+  hover &= pet.opacity>.99f;
+  for(int i=0;i<hz;i++)pet.advance(p,dt,false,false,false,true,Pin::Beam,true);
+  hover &= abs(pet.opacity-.5f)<.01f;
+  pet.event(Event::Down);
+  for(int i=0;i<hz;i++)pet.advance(p,dt,false,false,false,true,Pin::Beam,true);
+  hover &= pet.opacity>.99f;
+ }
+ printf("%s hover opacity and movement recovery\n",hover?"PASS":"FAIL");
+ if(hover)passed++;else failed++;
  printf("%d passed, %d failed\n",passed,failed);
  return failed?1:0;
 }

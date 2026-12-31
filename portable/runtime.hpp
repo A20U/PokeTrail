@@ -36,7 +36,7 @@ struct LiveScene {
   cfg.outline=flags&1;cfg.effects=flags&2;cfg.nap=flags&4;cfg.keep=flags&8;
   cfg.size=clamp(int(size),Smallest,Biggest);cfg.power=clamp(int(power),0,100);
   pet.screen=desktop;pointer=clamp(pointer,0,6);
-  pet.advance(p,dt,flags&16,false,false,pointer==1,Pin(pointer));
+  pet.advance(p,dt,flags&16,false,false,pointer==1,Pin(pointer),flags&32);
   canvas.begin(scale);pet.paint(canvas,externalCursor,0,inverseCursor);
  }
 };
